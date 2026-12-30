@@ -250,7 +250,6 @@
 }
 .analysis-day-points i{width:5px;height:5px;border-radius:50%;display:inline-block}
 .analysis-day-points i.reflect{background:#398CE6}
-.analysis-day-points i.deep{background:#8B5BD6}
 .analysis-day-points i.challenge{background:#ED5555}
 .analysis-rhythm-sidebar{
   padding:16px;
@@ -270,7 +269,6 @@
 .analysis-cal-legend i{display:inline-block;width:7px;height:7px;border-radius:50%}
 .analysis-cal-legend i.draw{background:#bceef7;border-radius:2px}
 .analysis-cal-legend i.reflect{background:#398CE6}
-.analysis-cal-legend i.deep{background:#8B5BD6}
 .analysis-cal-legend i.challenge{background:#ED5555}
 .analysis-observation{
   margin:14px 0 0;
@@ -736,3 +734,6 @@
   display:flex;
   flex-direction:column;
 }
+
+/* Two participation metrics after removing the reflection tiers. */
+.analysis-bottom-data .analysis-engagement-grid{grid-template-columns:repeat(2,minmax(0,1fr))}

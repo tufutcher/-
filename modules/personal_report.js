@@ -43,11 +43,10 @@ function calendarMarkup(data){
   const days=data.days.map(day=>{
     const points=[
       day.reflection===10?'<i class="reflect"></i>':"",
-      day.reflection===20?'<i class="deep"></i>':"",
       day.hasChallenge?'<i class="challenge"></i>':""
     ].join("");
     const description=[day.date,day.checkin?"打卡":"",day.reflection===10?"有效反思":"",
-      day.reflection===20?"深度反思":"",day.hasChallenge?"主题挑战":""].filter(Boolean).join(" · ");
+      day.hasChallenge?"主题挑战":""].filter(Boolean).join(" · ");
     return '<span class="analysis-day'+(day.checkin?" is-checkin":"")+
       (day.future?" is-future":"")+'" title="'+escapeHtml(description)+'"><b>'+day.day+
       '</b><span class="analysis-day-points">'+points+'</span></span>';
@@ -99,7 +98,6 @@ function reportPaper(data,note,coverUrl){
       '<div class="analysis-rhythm-grid"><div class="analysis-calendar-wrap">'+calendarMarkup(data)+
       '<div class="analysis-cal-legend"><span><i class="draw"></i>打卡</span>'+
       '<span><i class="reflect"></i>反思</span>'+
-      '<span><i class="deep"></i>深度反思</span>'+
       '<span><i class="challenge"></i>挑战</span></div></div>'+
       '<div class="analysis-summary-grid">'+
         '<div><span>打卡记录</span><strong>'+c.drawCount+'<small> / '+data.availableDays+' 天</small></strong></div>'+
@@ -113,8 +111,7 @@ function reportPaper(data,note,coverUrl){
       '<div class="analysis-bottom-data">'+
         '<section class="analysis-report-section">'+
           '<div class="analysis-engagement-grid">'+
-            '<div><span>有效反思</span><strong>'+reportValue(data,"normalDays","天")+'</strong></div>'+
-            '<div><span>深度反思</span><strong>'+reportValue(data,"deepDays","天")+'</strong></div>'+
+            '<div><span>有效反思</span><strong>'+reportValue(data,"reflectDays","天")+'</strong></div>'+
             '<div><span>主题挑战</span><strong>'+reportValue(data,"challengeDays","次")+'</strong></div>'+
           '</div>'+
           '<div class="analysis-xp-composition"><div class="analysis-xp-head"><b>经验值来源</b><span>'+(hasReport?xpTotal+' XP':"尚未关联周报数据")+'</span></div>'+

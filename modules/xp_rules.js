@@ -29,3 +29,12 @@ export function getChallengeXpForDate(item, date, report){
   }
   return DEFAULT_CHALLENGE_XP;
 }
+
+/** Single reflection category; merge historical dates without double counting. */
+export function getReflectionDates(item){
+  return [...new Set([
+    ...(Array.isArray(item?.reflection_dates) ? item.reflection_dates : []),
+    ...(Array.isArray(item?.deep_reflection_dates) ? item.deep_reflection_dates : [])
+  ].map(value => String(value || "").slice(0,10))
+   .filter(value => /^\d{4}-\d{2}-\d{2}$/.test(value)))].sort();
+}

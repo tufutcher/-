@@ -11,7 +11,7 @@ import {
   setPosterCardFontSize,
   setPosterEventFontSize
 } from "./weekly_poster.js";
-import { DEFAULT_CHALLENGE_XP, getChallengeXpForDate, normalizeChallengeXp } from "./xp_rules.js";
+import { DEFAULT_CHALLENGE_XP, getChallengeXpForDate, normalizeChallengeXp, getReflectionDates } from "./xp_rules.js";
 
 let editorColumns = 9;
 let editorNameFont = 28;
@@ -205,7 +205,6 @@ function bindEditorEvents(report, modal){
       display_name: member.display_name,
       checkin_dates: [],
       reflection_dates: [],
-      deep_reflection_dates: [],
       challenge_dates: [],
       challenge_xp_overrides: {},
       cover_image_url: "",
@@ -520,6 +519,11 @@ function renderEditorMembers(report){
 
   sortItems(report);
   const items = report.weekly_report_items || [];
+  // Consolidate the legacy category before any edits so toggling cannot revive it.
+  for(const item of items){
+    item.reflection_dates = getReflectionDates(item);
+    delete item.deep_reflection_dates;
+  }
 
   if(!items.length){
     box.innerHTML = `<div class="weekly-empty">暂无成员</div>`;
@@ -534,7 +538,7 @@ function renderEditorMembers(report){
   </div>
 
   <div class="weekly-xp-compact-entry">
-    <div class="weekly-xp-compact-help">点日期切换绘画打卡 · <b>反</b>：无 → 有效 → 深度 → 无 · <b>挑</b>：开启后可单独修改经验值（默认 +5）</div>
+    <div class="weekly-xp-compact-help">点日期切换绘画打卡 · <b>反</b>：点击开启 / 取消（+10） · <b>挑</b>：开启后可单独修改经验值（默认 +5）</div>
     <div class="weekly-xp-date-grid">${renderEditorDateGrid(report, item, index)}</div>
     <div class="weekly-xp-totals" data-xp-total-index="${index}">${renderXpTotal(item, report)}</div>
   </div>
@@ -556,20 +560,19 @@ function renderEditorMembers(report){
 function renderEditorDateGrid(report, item, index){
   return getDateRange(report.start_date, report.end_date).map(date => {
     const drawn = (item.checkin_dates || []).includes(date);
-    const reflected = (item.deep_reflection_dates || []).includes(date)
-      ? "deep" : (item.reflection_dates || []).includes(date) ? "normal" : "off";
+    const reflected = getReflectionDates(item).includes(date);
     const challenge = (item.challenge_dates || []).includes(date);
     const challengeXp = getChallengeXpForDate(item, date, report);
-    const reflectHint = reflected === "deep" ? "深度反思 +20" : reflected === "normal" ? "有效反思 +10" : "未记录反思";
+    const reflectHint = reflected ? "有效反思 +10" : "未记录反思";
     return `
       <div class="weekly-xp-date-cell" data-xp-cell="${index}|${date}">
         <button type="button" class="weekly-xp-date-draw ${drawn ? "is-on" : ""}"
           data-xp-date-index="${index}" data-xp-date="${date}" data-xp-action="draw"
           aria-pressed="${drawn}" title="${date} 绘画打卡"><span>${date.slice(5)}</span><small>${drawn ? "✓" : "·"}</small></button>
         <div class="weekly-xp-date-subactions">
-          <button type="button" class="weekly-xp-date-mini is-reflect ${reflected === "deep" ? "is-deep" : reflected === "normal" ? "is-on" : ""}"
+          <button type="button" class="weekly-xp-date-mini is-reflect ${reflected ? "is-on" : ""}"
             data-xp-date-index="${index}" data-xp-date="${date}" data-xp-action="reflect"
-            aria-label="${date} ${reflectHint}，点击切换等级" title="${reflectHint}">${reflected === "deep" ? "深" : "反"}</button>
+            aria-pressed="${reflected}" aria-label="${date} ${reflectHint}，点击切换" title="${reflectHint}">反</button>
           <button type="button" class="weekly-xp-date-mini is-challenge ${challenge ? "is-on" : ""}"
             data-xp-date-index="${index}" data-xp-date="${date}" data-xp-action="challenge"
             aria-pressed="${challenge}" title="${date} 主题挑战 +${challengeXp} 经验值">挑</button>
@@ -586,15 +589,14 @@ function renderEditorDateGrid(report, item, index){
 }
 
 function renderXpTotal(item, report){
-  const reflectiveDays = new Set([...(item.reflection_dates || []), ...(item.deep_reflection_dates || [])]);
+  const reflectiveDays = new Set(getReflectionDates(item));
   return `本期 ${calcWeeklyXp(item, report)} 经验值 · 打卡 ${new Set(item.checkin_dates || []).size} 天 · 反思 ${reflectiveDays.size} 天 · 挑战 ${new Set(item.challenge_dates || []).size} 天`;
 }
 
 function refreshXpDateCell(cell, item, date, report){
   if(!cell) return;
   const draw = (item.checkin_dates || []).includes(date);
-  const deep = (item.deep_reflection_dates || []).includes(date);
-  const normal = !deep && (item.reflection_dates || []).includes(date);
+  const reflected = getReflectionDates(item).includes(date);
   const challenge = (item.challenge_dates || []).includes(date);
   const drawBtn = cell.querySelector('[data-xp-action="draw"]');
   const reflectionBtn = cell.querySelector('[data-xp-action="reflect"]');
@@ -605,12 +607,11 @@ function refreshXpDateCell(cell, item, date, report){
     drawBtn.querySelector("small").textContent = draw ? "✓" : "·";
   }
   if(reflectionBtn){
-    reflectionBtn.classList.toggle("is-on", normal);
-    reflectionBtn.classList.toggle("is-deep", deep);
-    reflectionBtn.textContent = deep ? "深" : "反";
-    const hint = deep ? "深度反思 +20" : normal ? "有效反思 +10" : "未记录反思";
+    reflectionBtn.classList.toggle("is-on", reflected);
+    reflectionBtn.setAttribute("aria-pressed", String(reflected));
+    const hint = reflected ? "有效反思 +10" : "未记录反思";
     reflectionBtn.title = hint;
-    reflectionBtn.setAttribute("aria-label", `${date} ${hint}，点击切换等级`);
+    reflectionBtn.setAttribute("aria-label", `${date} ${hint}，点击切换`);
   }
   if(challengeBtn){
     challengeBtn.classList.toggle("is-on", challenge);
@@ -653,18 +654,9 @@ function bindEditorMemberEvents(report){
       if(action === "draw"){
         toggle("checkin_dates");
       }else if(action === "reflect"){
-        const normal = new Set(item.reflection_dates || []);
-        const deep = new Set(item.deep_reflection_dates || []);
-        if(deep.has(date)){
-          deep.delete(date); // 深度 → 无
-        }else if(normal.has(date)){
-          normal.delete(date);
-          deep.add(date); // 有效 → 深度
-        }else{
-          normal.add(date); // 无 → 有效
-        }
-        item.reflection_dates = [...normal].sort();
-        item.deep_reflection_dates = [...deep].sort();
+        item.reflection_dates = getReflectionDates(item);
+        delete item.deep_reflection_dates;
+        toggle("reflection_dates");
       }else if(action === "challenge"){
         const enabled = (item.challenge_dates || []).includes(date);
         toggle("challenge_dates");
@@ -830,11 +822,10 @@ function escapeHtml(value){
 
 function calcWeeklyXp(item, report){
   const d = new Set(item.checkin_dates || []);
-  const deep = new Set(item.deep_reflection_dates || []);
-  const normal = new Set((item.reflection_dates || []).filter(date => !deep.has(date)));
+  const reflection = new Set(getReflectionDates(item));
   const events = new Set(item.challenge_dates || []);
   const challengeTotal = [...events].reduce(
     (total, date) => total + getChallengeXpForDate(item, date, report), 0
   );
-  return d.size * 10 + deep.size * 20 + normal.size * 10 + challengeTotal;
+  return d.size * 10 + reflection.size * 10 + challengeTotal;
 }

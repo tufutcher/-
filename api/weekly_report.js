@@ -1,5 +1,5 @@
 import { uploadImage } from "./storage.js";
-import { DEFAULT_CHALLENGE_XP, normalizeChallengeXp } from "../modules/xp_rules.js";
+import { DEFAULT_CHALLENGE_XP, normalizeChallengeXp, getReflectionDates } from "../modules/xp_rules.js";
 
 export function normalizeName(name){
   return String(name || "")
@@ -174,7 +174,7 @@ export async function uploadWeeklyCover(sb, file){
 export async function saveWeeklyReportItems(sb, reportId, items){
   // SQL migration missing? Never delete existing weekly data before schema is ready.
   const { error: schemaError } = await sb.from("weekly_report_items")
-    .select("reflection_dates, deep_reflection_dates, challenge_dates, challenge_xp_overrides").limit(1);
+    .select("reflection_dates, challenge_dates, challenge_xp_overrides").limit(1);
   if(schemaError){
     console.error("weekly XP migration required:", schemaError);
     window.showToast?.("请先在 Supabase 执行 supabase-challenge-per-date-migration.sql，再保存报告。", "数据库未升级", "error");
@@ -196,9 +196,7 @@ export async function saveWeeklyReportItems(sb, reportId, items){
     }
 
     const checkinDates = normalizeDates(item.checkin_dates);
-    const deepReflectionDates = normalizeDates(item.deep_reflection_dates);
-    const reflectionDates = normalizeDates(item.reflection_dates)
-      .filter(date => !deepReflectionDates.includes(date));
+    const reflectionDates = getReflectionDates(item);
     const challengeDates = normalizeDates(item.challenge_dates);
     const rawOverrides = item.challenge_xp_overrides && typeof item.challenge_xp_overrides === "object"
       ? item.challenge_xp_overrides : {};
@@ -221,7 +219,6 @@ export async function saveWeeklyReportItems(sb, reportId, items){
         cover_storage_path: item.cover_storage_path || "",
         checkin_dates: checkinDates,
         reflection_dates: reflectionDates,
-        deep_reflection_dates: deepReflectionDates,
         challenge_dates: challengeDates,
         challenge_xp_overrides: challengeXpOverrides,
         summary: item.summary || "",

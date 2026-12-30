@@ -1,6 +1,6 @@
 import { loadWeeklyReports } from "../api/weekly_report.js";
 import { exportXpLeaderboardPng } from "./weekly_xp_export.js";
-import { getChallengeXpForDate } from "./xp_rules.js";
+import { getChallengeXpForDate, getReflectionDates } from "./xp_rules.js";
 
 const WEEKDAYS = ["一","二","三","四","五","六","日"];
 
@@ -35,8 +35,12 @@ export function summarizeXp(reports, start, end){
       };
 
       write("checkin_dates", row => { row.checkin = true; });
-      write("reflection_dates", row => { row.reflection = Math.max(row.reflection, 10); });
-      write("deep_reflection_dates", row => { row.reflection = 20; });
+      for(const date of getReflectionDates(item)){
+        if(date < start || date > end) continue;
+        const row = person.dates.get(date) || {date, checkin:false, reflection:0, challenge:0};
+        row.reflection = 10;
+        person.dates.set(date, row);
+      }
       for(const date of new Set(normalizeDates(item.challenge_dates))){
         if(date < start || date > end) continue;
         const row = person.dates.get(date) || {
@@ -57,7 +61,6 @@ export function summarizeXp(reports, start, end){
       dates,
       draw:dates.filter(day => day.checkin).length,
       reflect:dates.filter(day => day.reflection === 10).length,
-      deep:dates.filter(day => day.reflection === 20).length,
       challenge:dates.filter(day => day.hasChallenge).length,
       xp:dates.reduce((total, day) => total + (day.checkin ? 10 : 0) + day.reflection + day.challenge, 0)
     };
@@ -254,7 +257,7 @@ export async function openWeeklyXpOverview(initialMode = "month"){
       people:chosen.length,
       xp:chosen.reduce((total, person) => total + person.xp, 0),
       draw:chosen.reduce((total, person) => total + person.draw, 0),
-      reflect:chosen.reduce((total, person) => total + person.reflect + person.deep, 0),
+      reflect:chosen.reduce((total, person) => total + person.reflect, 0),
       challenge:chosen.reduce((total, person) => total + person.challenge, 0)
     };
 
@@ -284,7 +287,6 @@ export async function openWeeklyXpOverview(initialMode = "month"){
           <div class="weekly-xp-legend">
             <span><i class="draw"></i>打卡 +10</span>
             <span><i class="reflect"></i>有效反思 +10</span>
-            <span><i class="deep"></i>深度反思 +20</span>
             <span><i class="challenge"></i>主题挑战：每次默认 +5，可单独设置</span>
           </div>
           <p>经验值仅记录创作参与，不代表绘画水平。每月重新累计，历史记录保留。</p>
@@ -412,7 +414,6 @@ function renderPersonRow(person, index, period, mode){
       <div class="weekly-xp-counts">
         <span class="weekly-xp-count-draw">打卡 <b>${person.draw}</b> 天</span>
         <span><i class="reflect"></i>有效反思 <b>${person.reflect}</b> 天</span>
-        <span><i class="deep"></i>深度反思 <b>${person.deep}</b> 天</span>
         <span><i class="challenge"></i>挑战 <b>${person.challenge}</b> 天</span>
       </div>
       <div class="weekly-xp-calendar-wrap">${calendar}</div>
@@ -472,7 +473,6 @@ function renderMiniCalendar(person, start, end, mode){
     const day = records.get(date);
     const dots = day ? [
       day.reflection === 10 ? '<i class="reflect"></i>' : "",
-      day.reflection === 20 ? '<i class="deep"></i>' : "",
       day.hasChallenge || day.challenge ? '<i class="challenge"></i>' : ""
     ].join("") : "";
     // 绘画打卡只染蓝日期数字，不再占用小点或点亮整块日期背景。
@@ -482,7 +482,6 @@ function renderMiniCalendar(person, start, end, mode){
       date,
       day?.checkin ? "绘画打卡" : "",
       day?.reflection === 10 ? "有效反思" : "",
-      day?.reflection === 20 ? "深度反思" : "",
       (day?.hasChallenge || day?.challenge) ? "主题挑战" : ""
     ].filter(Boolean).join(" · ");
     return `<span class="weekly-xp-day ${checkedIn ? "is-checkin" : ""}" title="${escapeAttr(title)}"><b>${Number(date.slice(-2))}</b><span>${dots}</span></span>`;

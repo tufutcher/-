@@ -91,8 +91,6 @@ function collectPeriod({memberId,checkins,reports,month,endDay,reportsAvailable}
   }
   const daily=[...dateMap.values()].sort((a,b)=>a.date.localeCompare(b.date));
   const reflectDays=daily.filter(x=>x.reflection>0).length;
-  const deepDays=daily.filter(x=>x.reflection===20).length;
-  const normalDays=daily.filter(x=>x.reflection===10).length;
   const challengeDays=daily.filter(x=>x.hasChallenge).length;
   const reflectionWithDraw=daily.filter(x=>x.reflection>0 && x.checkin).length;
   const scoreParts={
@@ -114,7 +112,7 @@ function collectPeriod({memberId,checkins,reports,month,endDay,reportsAvailable}
   }
   return {
     month,start,end,drawDays,dates,dateMap,daily,checkins:filtered,
-    drawCount:drawDays.size,maxStreak,longestUnrecorded,reflectDays,normalDays,deepDays,
+    drawCount:drawDays.size,maxStreak,longestUnrecorded,reflectDays,
     challengeDays,reflectionWithDraw,
     xp:reportsAvailable&&memberId?(summary?.xp||0):null,
     scoreParts,arts,imageCount,
@@ -153,8 +151,7 @@ export function buildPersonalMonthlyData({profile,checkins=[],reports=[],month=p
     rhythm:"本期 "+current.drawCount+" / "+range.availableDays+" 天留下打卡记录（"+rate+"%），"+
       "最长连续打卡 "+current.maxStreak+" 天，最长连续无打卡记录 "+current.longestUnrecorded+" 天。",
     engagement:memberId&&reportsAvailable
-      ? "本期记录反思 "+current.reflectDays+" 天，其中深度反思 "+current.deepDays+
-        " 天；主题挑战 "+current.challengeDays+" 次。"
+      ? "本期记录反思 "+current.reflectDays+" 天；主题挑战 "+current.challengeDays+" 次。"
       : "个人账号尚未关联周报成员，或周报暂不可读取；反思、挑战和经验值数据不完整。",
     change:"与"+prevMonth+(month===dateNow?"同期":"")+"相比，打卡率"+
       (difference>0?"提高 "+difference:difference<0?"降低 "+Math.abs(difference):"不变")+" 个百分点。"
@@ -192,8 +189,7 @@ export function personalReportDataText(d){
     lines.push(
       "本期经验值："+c.xp+" XP",
       "周报打卡计分："+c.scoreParts.draw+"，反思计分："+c.scoreParts.reflection+"，挑战计分："+c.scoreParts.challenge,
-      "有效反思："+c.normalDays+" 天",
-      "深度反思："+c.deepDays+" 天",
+      "有效反思："+c.reflectDays+" 天",
       "主题挑战："+c.challengeDays+" 次",
       "同时打卡且反思："+c.reflectionWithDraw+" 天",
       "上期经验值："+p.xp+" XP"
