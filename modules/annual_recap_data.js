@@ -86,7 +86,10 @@ export function annualMemberData(member,year,{today=annualDay(new Date()),statsS
   }
   const months=Array.from({length:12},(_,i)=>{
     const m=String(i+1).padStart(2,"0"),a=year+"-"+m+"-01",b=new Date(Date.UTC(year,i+1,0)).toISOString().slice(0,10);
-    const dates=annualRange(a,b).map(date=>({...recordMap.get(date),date,eligible:periodDays>0&&date>=effective&&date<=end,future:date>end}));
+    const dates=annualRange(a,b).map(date=>{
+      const eligible=periodDays>0&&date>=effective&&date<=end;
+      return {...recordMap.get(date),date,eligible,future:date>end,beforeJoin:!eligible&&Boolean(join)&&date<join,beforeStats:!eligible&&date<=end&&Boolean(statsStart)&&date<statsStart};
+    });
     const eligible=dates.filter(d=>d.eligible).length,n=dates.filter(d=>d.checkin).length;
     return {month:i+1,start:a,end:b,dates,eligible,draw:n,reflect:dates.filter(d=>d.reflection).length,challenge:dates.filter(d=>d.hasChallenge).length,full:eligible===dates.length,rate:eligible?n/eligible:0};
   });

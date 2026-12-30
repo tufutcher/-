@@ -8,7 +8,7 @@ function metric(label,value,unit=""){return '<div class="ar-metric"><span>'+labe
 function calendar(m){
   const leading=Array.from({length:annualWeekday(m.start)},()=>'<span class="ar-day blank"></span>').join("");
   const dates=m.dates.map(d=>{
-    const cls="ar-day"+(d.eligible?"":" outside")+(d.checkin?" drawn":"")+(d.future?" future":"");
+    const cls="ar-day"+(d.eligible?"":" outside")+(d.beforeJoin?" before-join":d.beforeStats?" before-stats":"")+(d.checkin?" drawn":"")+(d.future?" future":"");
     const dots=(d.reflection?'<i class="reflect"></i>':"")+(d.hasChallenge?'<i class="challenge"></i>':"");
     return '<span class="'+cls+'" title="'+d.date+'"><b>'+Number(d.date.slice(-2))+'</b><span>'+dots+'</span></span>';
   }).join("");
@@ -49,7 +49,7 @@ export function annualPoster(d,cover=""){
     '<div class="ar-metrics">'+metric("年度打卡",fmt(d.draw.length),"天")+metric("有效反思",fmt(d.reflect.length),"天")+metric("主题挑战",fmt(d.challenge.length),"次")+metric("累计经验值",fmt(d.xp),"XP")+'</div>'+
     '<div class="ar-section-head"><h2>全年创作足迹</h2><span>'+period+'</span></div>'+
     '<div class="ar-calendars">'+d.months.map(calendar).join("")+'</div>'+
-    '<div class="ar-legend"><span><i class="draw"></i>打卡</span><span><i class="reflect"></i>反思</span><span><i class="challenge"></i>挑战</span><span><i class="outside"></i>统计期外</span></div>'+
+    '<div class="ar-legend"><span><i class="draw"></i>打卡</span><span><i class="reflect"></i>反思</span><span><i class="challenge"></i>挑战</span><span><i class="before-join"></i>入群前</span><span><i class="before-stats"></i>统计启用前</span><span><i class="outside"></i>其他统计期外</span></div>'+
     '<div class="ar-section-head"><h2>月度创作趋势</h2><span>每月打卡天数</span></div>'+trend(d)+
     '<div class="ar-records">'+metric("年度创作高峰",escAnnual(peak),d.maxDraw?" · "+d.maxDraw+"天":"")+metric("最长连续打卡",d.longest,"天")+metric("统计期打卡率",d.periodDays?(d.rate*100).toFixed(0):"—",d.periodDays?"%":"")+metric("最常打卡",escAnnual(weekdays))+'</div>'+
     '<div class="ar-xp"><div class="ar-section-head"><h2>经验值构成</h2><span>'+fmt(d.xp)+' XP</span></div><div class="ar-xp-track">'+parts.map(([n,v,c])=>'<i style="width:'+(d.xp?v/d.xp*100:0)+'%;background:'+c+'"></i>').join("")+'</div>'+

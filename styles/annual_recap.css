@@ -102,3 +102,8 @@
 .ar-footer strong{font-size:30px;color:white;font-weight:950}.ar-footer span{font-size:12px}
 .ar-export-stage{position:fixed;top:0;left:0;z-index:-1;width:1120px;pointer-events:none;background:white}
 @media(max-width:700px){.ar-dialog{padding:12px}.ar-manager-stats{gap:4px}.ar-manager-stats>div{padding:8px}.ar-tools button,.ar-tools input,.ar-tools select{font-size:12px}.ar-toolbar h2{font-size:20px}}
+
+.ar-day.outside.before-join{background:#e1e4e8;color:#a2a9b1}
+.ar-day.outside.before-stats{background:#f3ecdf;color:#b4a58c}
+.ar-legend i.before-join{background:#d0d5dc;border-radius:2px}
+.ar-legend i.before-stats{background:#e8dac1;border-radius:2px}

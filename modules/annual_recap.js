@@ -65,10 +65,15 @@ export async function renderAnnualPng(d){
 function statStart(source,year){
   return source.settings.find(s=>Number(s.year)===year)?.stats_start||"";
 }
+function inferredStatsStart(roster,year){
+  let first="";
+  for(const member of roster)for(const date of member.days.keys())if(!first||date<first)first=date;
+  return first&&first>year+"-01-01"?first:year+"-01-01";
+}
 function validYear(year){return Number.isInteger(year)&&year>=1900&&year<=maxYear();}
 function yearOptions(roster,chosen){
-  const first=roster.flatMap(m=>[...m.days.keys()].map(d=>Number(d.slice(0,4)))).filter(validYear);
-  const low=Math.min(chosen,first.length?Math.min(...first):chosen);
+  let low=chosen;
+  for(const m of roster)for(const date of m.days.keys()){const y=Number(date.slice(0,4));if(validYear(y)&&y<low)low=y;}
   return Array.from({length:maxYear()-low+1},(_,i)=>maxYear()-i).map(y=>'<option value="'+y+'"'+(y===chosen?' selected':'')+'>'+y+' 年</option>').join("");
 }
 async function openPreview(d,{yearChange=null,yearOptionsHtml=""}={}){
@@ -141,7 +146,7 @@ export async function openAnnualRecapForProfile(profile,year=defaultYear()){
     const key=profile.member_id?"member:"+profile.member_id:"profile:"+profile.id;
     const member=roster.find(x=>x.key===key);
     if(!member)throw new Error("没有找到对应成员档案");
-    const build=y=>annualMemberData(member,y,{statsStart:statStart(source,y)});
+    const build=y=>annualMemberData(member,y,{statsStart:statStart(source,y)||inferredStatsStart(roster,y)});
     const selected=validYear(Number(year))?Number(year):defaultYear();
     await openPreview(build(selected),{yearChange:build,yearOptionsHtml:yearOptions(roster,selected)});
   }catch(e){notify("无法打开年度回顾："+e.message);}
@@ -162,7 +167,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
   document.body.appendChild(modal);
   const $=id=>modal.querySelector("#"+id);
   let source=null,roster=[],year=validYear(Number(initialYear))?Number(initialYear):defaultYear(),selected=new Set(),changed=new Map(),startDirty=false,busy=false,failed=[],closed=false;
-  let start="",originalStart="";
+  let start="",originalStart="",inferredStart="";
   function status(message,error=false){$("ar-status").textContent=message;$("ar-status").classList.toggle("error",error);}
   function close(){
     if(busy)return;
@@ -171,7 +176,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
   }
   $("ar-manager-close").onclick=close;
   modal.onclick=e=>{if(e.target===modal)close();};
-  function dataFor(member){return annualMemberData(member,year,{statsStart:start});}
+  function dataFor(member){return annualMemberData(member,year,{statsStart:start||inferredStart});}
   function rows(){return roster.map(dataFor);}
   function lock(v){busy=v;modal.querySelectorAll("button,input,select").forEach(x=>x.disabled=v);if(!v)render();}
   function controls(){
@@ -205,11 +210,11 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
   function showReady(){
     if(!source.schemaReady)status("数据库尚未升级：请先在 Supabase SQL Editor 执行 supabase-annual-recap-migration.sql。当前可以预览和导出，日期修改仅本次页面有效。",true);
     else if(changed.size||startDirty)status("有尚未保存的日期设置。预览和导出将使用当前填写的值。");
-    else status("已读取历年记录。未填写入群日期时按最早记录估算；社群时长成就仅依据手动确认日期。");
+    else status("已读取历年记录。全群统计起点："+(start||inferredStart)+(start?"（手动设置）":"（由最早记录推算）")+"。未填写入群日期时按最早记录估算；社群时长成就仅依据手动确认日期。");
   }
   $("ar-year").onchange=()=>{
     if(startDirty&&!window.confirm("本年度统计起点尚未保存，是否放弃该修改并切换年份？")){$("ar-year").value=String(year);return;}
-    year=Number($("ar-year").value);start=originalStart=statStart(source,year);startDirty=false;
+    year=Number($("ar-year").value);start=originalStart=statStart(source,year);inferredStart=inferredStatsStart(roster,year);startDirty=false;
     $("ar-start").min=year+"-01-01";$("ar-start").max=year===maxYear()?annualDay(new Date()):year+"-12-31";$("ar-start").value=start;defaultSelection();render();showReady();
   };
   $("ar-start").onchange=()=>{
@@ -272,7 +277,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
     source=await loadAnnualRecapSource(window.__sb);if(closed)return;
     roster=buildAnnualRoster(source);roster.forEach(m=>m.originalJoin=m.joinDate);
     $("ar-year").innerHTML=yearOptions(roster,year);
-    start=originalStart=statStart(source,year);$("ar-start").min=year+"-01-01";$("ar-start").max=year===maxYear()?annualDay(new Date()):year+"-12-31";$("ar-start").value=start;
+    start=originalStart=statStart(source,year);inferredStart=inferredStatsStart(roster,year);$("ar-start").min=year+"-01-01";$("ar-start").max=year===maxYear()?annualDay(new Date()):year+"-12-31";$("ar-start").value=start;
     defaultSelection();showReady();
   }catch(e){status("读取数据失败，未生成报告："+e.message,true);}
   finally{lock(false);if(!source)modal.querySelectorAll("button,input,select").forEach(el=>{if(el.id!=="ar-manager-close")el.disabled=true;});}
