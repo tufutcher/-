@@ -40,6 +40,7 @@ export async function openWeeklyReportManager(){
     <div class="weekly-list-actions">
       <button id="weekly-xp-week-show" type="button">周度经验值</button>
       <button id="weekly-xp-show" type="button">月度经验值</button>
+      <button id="weekly-annual-recap" type="button">年度回顾</button>
       <button id="weekly-create" type="button">
         创建报告
       </button>
@@ -66,6 +67,10 @@ function bindWeeklyBaseEvents(modal){
   const create = modal.querySelector("#weekly-create");
   modal.querySelector("#weekly-xp-week-show")?.addEventListener("click",() => openWeeklyXpOverview("week"));
   modal.querySelector("#weekly-xp-show")?.addEventListener("click",() => openWeeklyXpOverview("month"));
+  modal.querySelector("#weekly-annual-recap")?.addEventListener("click",async()=>{
+    try{const m=await import("./annual_recap.js");await m.openAnnualRecapManager();}
+    catch(e){window.showToast?.("年度回顾打开失败："+e.message,"错误","error");}
+  });
 
   if(close){
     close.onclick = () => modal.remove();

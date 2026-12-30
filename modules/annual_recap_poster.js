@@ -1,0 +1,62 @@
+import {annualWeekday} from "./annual_recap_data.js";
+
+export const ANNUAL_WIDTH=1120;
+export const escAnnual=v=>String(v??"").replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[x]));
+const fmt=n=>Number(n).toLocaleString("zh-CN");
+const imgUrl=v=>/^(https?:\/\/|blob:https?:\/\/)/i.test(String(v||""))?escAnnual(v):"";
+function metric(label,value,unit=""){return '<div class="ar-metric"><span>'+label+'</span><strong>'+value+'<small>'+unit+'</small></strong></div>';}
+function calendar(m){
+  const leading=Array.from({length:annualWeekday(m.start)},()=>'<span class="ar-day blank"></span>').join("");
+  const dates=m.dates.map(d=>{
+    const cls="ar-day"+(d.eligible?"":" outside")+(d.checkin?" drawn":"")+(d.future?" future":"");
+    const dots=(d.reflection?'<i class="reflect"></i>':"")+(d.hasChallenge?'<i class="challenge"></i>':"");
+    return '<span class="'+cls+'" title="'+d.date+'"><b>'+Number(d.date.slice(-2))+'</b><span>'+dots+'</span></span>';
+  }).join("");
+  return '<div class="ar-month"><div class="ar-month-title"><b>'+m.month+'月</b><span>'+(m.eligible?m.draw+'天':"—")+'</span></div><div class="ar-weekdays">'+["一","二","三","四","五","六","日"].map(x=>'<span>'+x+'</span>').join("")+'</div><div class="ar-calendar">'+leading+dates+'</div></div>';
+}
+function trend(d){
+  return '<div class="ar-trend">'+d.months.map(m=>
+    '<div class="ar-trend-item"><div class="ar-trend-value">'+(m.eligible?m.draw:"—")+'</div><div class="ar-trend-track">'+
+    '<div class="ar-trend-bar'+(d.peak.includes(m.month)?" peak":"")+'" style="height:'+m.draw/31*100+'%"></div></div><span>'+m.month+'月</span></div>').join("")+'</div>';
+}
+function achievements(d){
+  return '<div class="ar-achievements">'+d.achievements.map(a=>
+    '<div class="ar-achievement" style="--ar-medal:'+a.color+'"><div class="ar-medal"><b>'+escAnnual(a.value)+'</b></div><strong>'+escAnnual(a.name)+'</strong><small>'+escAnnual(a.desc)+'</small></div>'
+  ).join("")+'</div>';
+}
+function weeklyBadges(d){
+  return '<div class="ar-weekly-badges">'+[
+    ["🎨","调色盘","单周打卡7天",d.badges.palette,"#8056BC"],
+    ["🔥","火焰","单周打卡5–6天",d.badges.fire,"#D94F56"],
+    ["⭐","星星","单周打卡3–4天",d.badges.star,"#A87D12"]
+  ].map(([e,n,desc,v,c])=>'<div class="ar-week-badge"><span class="ar-week-icon">'+e+'</span><div><strong style="color:'+c+'">× '+v+'</strong><b>'+n+'</b><small>'+desc+'</small></div></div>').join("")+'</div>';
+}
+export function annualPoster(d,cover=""){
+  const avatar=imgUrl(d.avatarUrl),image=imgUrl(cover);
+  const dates=d.joinDate?"入群 "+escAnnual(d.joinDate)+" · 截至本期在群 "+d.joinedDays+" 天": "入群日期未填写";
+  const period=d.periodDays?escAnnual(d.effective)+" — "+escAnnual(d.end):"暂无可统计周期";
+  const note=d.joinConflict?"手动日期晚于历史记录；统计已保留早期记录。":d.estimated?"入群日期未知，统计起点按最早记录估算。":"";
+  const peak=d.peak.length?d.peak.map(x=>x+"月").join(" / "):"—";
+  const weekdays=d.favoriteWeekdays.map(i=>"星期"+"一二三四五六日"[i]).join(" / ")||"—";
+  const parts=[["打卡",d.scoreParts.draw,"#0CC0DF"],["反思",d.scoreParts.reflection,"#398CE6"],["挑战",d.scoreParts.challenge,"#ED5555"]];
+  return '<article class="ar-paper">'+
+    '<header class="ar-hero"><div class="ar-brand">不画画真的要完了 <span>ANNUAL CREATIVE RECAP</span></div>'+
+      '<div class="ar-year">'+d.year+'<span>CREATIVE<br>RECAP.</span></div>'+
+      '<div class="ar-person"><div class="ar-avatar">'+(avatar?'<img src="'+avatar+'" crossorigin="anonymous" alt="">':escAnnual(Array.from(d.name)[0]||"·"))+'</div>'+
+      '<div class="ar-person-info"><h1>'+escAnnual(d.name)+'</h1><p>'+dates+'</p></div></div></header>'+
+    (image?'<div class="ar-cover"><img src="'+image+'" alt="年度横图"></div>':"")+
+    '<div class="ar-content">'+
+    '<div class="ar-metrics">'+metric("年度打卡",fmt(d.draw.length),"天")+metric("有效反思",fmt(d.reflect.length),"天")+metric("主题挑战",fmt(d.challenge.length),"次")+metric("累计经验值",fmt(d.xp),"XP")+'</div>'+
+    '<div class="ar-section-head"><h2>全年创作足迹</h2><span>'+period+'</span></div>'+
+    '<div class="ar-calendars">'+d.months.map(calendar).join("")+'</div>'+
+    '<div class="ar-legend"><span><i class="draw"></i>打卡</span><span><i class="reflect"></i>反思</span><span><i class="challenge"></i>挑战</span><span><i class="outside"></i>统计期外</span></div>'+
+    '<div class="ar-section-head"><h2>月度创作趋势</h2><span>每月打卡天数</span></div>'+trend(d)+
+    '<div class="ar-records">'+metric("年度创作高峰",escAnnual(peak),d.maxDraw?" · "+d.maxDraw+"天":"")+metric("最长连续打卡",d.longest,"天")+metric("统计期打卡率",d.periodDays?(d.rate*100).toFixed(0):"—",d.periodDays?"%":"")+metric("最常打卡",escAnnual(weekdays))+'</div>'+
+    '<div class="ar-xp"><div class="ar-section-head"><h2>经验值构成</h2><span>'+fmt(d.xp)+' XP</span></div><div class="ar-xp-track">'+parts.map(([n,v,c])=>'<i style="width:'+(d.xp?v/d.xp*100:0)+'%;background:'+c+'"></i>').join("")+'</div>'+
+    '<div class="ar-xp-legend">'+parts.map(([n,v,c])=>'<span><i style="background:'+c+'"></i>'+n+' <b>'+fmt(v)+'</b></span>').join("")+'</div></div>'+
+    '<div class="ar-section-head"><h2>年度徽章收藏</h2><span>按自然周去重</span></div>'+weeklyBadges(d)+
+    '<div class="ar-section-head"><h2>年度成就图鉴</h2><span>已解锁 '+d.achievements.length+' 项</span></div>'+
+    (d.achievements.length?achievements(d):'<p class="ar-no-ach">本年度暂无已解锁成就</p>')+
+    (note?'<p class="ar-footnote">'+note+'</p>':"")+
+    '</div><footer class="ar-footer"><strong>SEE YOU IN '+(d.year+1)+'.</strong><span>不画画真的要完了 · '+d.year+' 年度纪念</span></footer></article>';
+}

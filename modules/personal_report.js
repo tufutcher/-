@@ -213,6 +213,7 @@ export async function openPersonalAnalysisReport(profile,fallbackCheckins=[],opt
     '<div class="analysis-toolbar-actions"><button type="button" id="analysis-prev" title="上个月">‹</button>'+
     '<input type="month" id="analysis-month" aria-label="统计月份">'+
     '<button type="button" id="analysis-next" title="下个月">›</button>'+
+    '<button type="button" id="analysis-year">年度回顾</button>'+
     '<button type="button" id="analysis-upload">上传名片横图</button>'+
     '<button type="button" id="analysis-remove-cover" hidden>移除横图</button>'+
     '<input type="file" id="analysis-upload-input" accept="image/*" hidden>'+
@@ -240,6 +241,10 @@ export async function openPersonalAnalysisReport(profile,fallbackCheckins=[],opt
 
   const monthInput=overlay.querySelector("#analysis-month");
   monthInput.max=DEFAULT_MAX_MONTH();
+  overlay.querySelector("#analysis-year").onclick=async()=>{
+    try{const m=await import("./annual_recap.js");await m.openAnnualRecapForProfile(profile,Number(monthInput.value.slice(0,4)));}
+    catch(e){window.showToast?.("年度回顾打开失败："+e.message,"错误","error");}
+  };
   monthInput.value=(/^\d{4}-(0[1-9]|1[0-2])$/.test(options.month || "") && options.month<=DEFAULT_MAX_MONTH())
     ? options.month : DEFAULT_MAX_MONTH();
   let checkins=fallbackCheckins;
