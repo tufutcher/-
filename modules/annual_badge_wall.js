@@ -74,9 +74,9 @@ export function filterBadgeEntries(data,{group="",status="all",query="",sort="de
   const rare=(a,b)=>Number(!a.count)-Number(!b.count)||a.count-b.count||a.order-b.order;
   return entries.sort(sort==="rare"?rare:sort==="common"?(a,b)=>b.count-a.count||a.order-b.order:(a,b)=>a.order-b.order);
 }
-function showOwners(a,owners,enabled,withLevel=true){
+function showOwners(a,owners,enabled,withLevel=true,emptyText="尚无人解锁"){
   if(!enabled)return "";
-  return '<div class="ar-show-owners">'+(owners.length?owners.map(o=>ownerMarkup(o,a,withLevel)).join(""):'<span class="ar-wall-empty">尚无人解锁</span>')+'</div>';
+  return '<div class="ar-show-owners">'+(owners.length?owners.map(o=>ownerMarkup(o,a,withLevel)).join(""):'<span class="ar-wall-empty">'+escAnnual(emptyText)+'</span>')+'</div>';
 }
 function rateMarkup(count,total,color){
   return '<div class="ar-show-rate"><strong>'+count+' <small>人</small></strong><span>'+escAnnual(percentage(count,total))+'</span></div>'+
@@ -127,8 +127,8 @@ export function badgeDetailMarkup(data,a,year,{owners=true,unsaved=false}={}){
   const levels=a.levels?'<div class="ar-show-detail-levels">'+a.levels.map(l=>
     '<article class="ar-show-level'+(!l.reached?' is-locked':'')+'" style="--ar-accent:'+color+'"><div class="ar-show-medal">'+annualMedalMarkup(l.visual)+'</div>'+
     '<strong>Lv.'+l.level+' · '+escAnnual(l.threshold+a.unit)+'</strong>'+rateMarkup(l.reached,data.total,color)+
-    (owners?'<div class="ar-show-exact">最高等级为此级 · '+l.exact.length+' 人</div>'+showOwners(a,l.exact,true,false):"")+'</article>'
-  ).join("")+'</div>':'<div class="ar-show-detail-single" style="--ar-accent:'+color+'"><div class="ar-show-medal">'+annualMedalMarkup(a)+'</div>'+rateMarkup(a.count,data.total,color)+showOwners(a,a.owners,owners,false)+'</div>';
+    (owners?'<div class="ar-show-exact">最高等级为此级 · '+l.exact.length+' 人</div>'+showOwners(a,l.exact,true,false,"暂无以此级为最高等级的成员"):"")+'</article>'
+  ).join("")+'</div>':'<div class="ar-show-detail-single'+(!a.count?' is-locked':'')+'" style="--ar-accent:'+color+'"><div class="ar-show-medal">'+annualMedalMarkup(a)+'</div>'+rateMarkup(a.count,data.total,color)+showOwners(a,a.owners,owners,false)+'</div>';
   return '<article class="ar-show-paper ar-show-detail">'+showHeader(a.name,a.desc,year,[["成就分类",badgeGroups[a.group]],["拥有者",a.count+" / "+data.total],["解锁率",percentage(a.count,data.total)]])+
     (a.levels?'<div class="ar-show-level-note">完整等级陈列 · '+a.levels.length+' 个等级</div>':"")+levels+showFooter(data,year,unsaved,true)+'</article>';
 }

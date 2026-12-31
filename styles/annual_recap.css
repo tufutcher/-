@@ -322,3 +322,5 @@
 .ar-show-export .ar-show-grid.is-single{grid-template-columns:minmax(0,1fr)}
 .ar-show-export .ar-show-detail-levels{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media(max-width:700px){.ar-show-hero{padding:19px 15px}.ar-show-hero h2{font-size:25px}.ar-show-stats{gap:8px;margin-top:14px}.ar-show-stats strong{font-size:20px}.ar-show-stats span{font-size:10px}.ar-show-overview{grid-template-columns:repeat(2,minmax(0,1fr))}.ar-show-grid,.ar-show-detail-levels{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.ar-show-card,.ar-show-level{padding:8px}.ar-show-medal{height:74px}.ar-show-medal .ar-medal-svg{width:64px;height:64px}.ar-show-medal .ar-medal-level{height:72px}.ar-show-level .ar-show-medal{height:88px}.ar-show-level .ar-show-medal .ar-medal-svg{width:76px;height:85px}.ar-show-card-link strong,.ar-show-level>strong{font-size:14px}.ar-show-rate strong{font-size:20px}}
+
+.ar-show-detail-single.is-locked .ar-show-medal{filter:grayscale(1);opacity:.43}
