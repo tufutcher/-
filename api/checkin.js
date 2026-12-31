@@ -1,10 +1,36 @@
 export async function loadCheckins(sb){
-  const { data, error } = await sb
-    .from("checkins")
-    .select("*, checkin_images(*)")
-    .order("created_at", { ascending: false });
-  if(error){ console.error("loadCheckins error:", error); return []; }
-  return data || [];
+  // PostgREST caps unpaginated reads (normally at 1000 rows).
+  // Keep a stable order even when multiple checkins share a timestamp.
+  const pageSize = 500;
+  const rows = [];
+  const ids = new Set();
+  try{
+    for(let offset = 0;; offset += pageSize){
+      const { data, error } = await sb
+        .from("checkins")
+        .select("*, checkin_images(*)")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(offset, offset + pageSize - 1);
+      if(error) throw error;
+      const page = data || [];
+      for(const item of page){
+        if(!ids.has(item.id)){ ids.add(item.id); rows.push(item); }
+      }
+      if(page.length < pageSize) return rows;
+    }
+  }catch(error){
+    console.error("loadCheckins error:", error);
+    if(typeof window !== "undefined"){
+      const message = "打卡墙读取失败，当前展示的记录可能不完整。请刷新重试。";
+      if(window.showToast) window.showToast(message, "读取失败", "error");
+      else if(window.alert) window.alert(message);
+      if(Array.isArray(window.state?.checkins) && window.state.checkins.length){
+        return window.state.checkins;
+      }
+    }
+    return rows;
+  }
 }
 
 export async function createCheckin(sb, userId, username, note, createdAt, memberId = null){
