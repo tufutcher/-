@@ -66,9 +66,8 @@ export function annualPoster(d,images={},options={}){
     '<div class="ar-metrics">'+metric("年度打卡",fmt(d.draw.length),"天")+metric("有效反思",fmt(d.reflect.length),"天")+metric("主题挑战",fmt(d.challenge.length),"次")+metric("累计经验值",fmt(d.xp),"XP")+'</div>'+
     '</div><div class="ar-panel-group">'+
     '<div class="ar-section-head"><h2>全年创作足迹</h2><span>'+period+'</span></div>'+
-    (d.statsStart?'<div class="ar-start-caption"><b>社群打卡统计自 '+escAnnual(d.statsStart.replaceAll("-","."))+' 起</b><span>此前日期不视为缺卡</span></div>':"")+
     '<div class="ar-calendars">'+d.months.map(calendar).join("")+'</div>'+
-    '<div class="ar-legend"><span><i class="draw"></i>打卡</span><span><i class="reflect"></i>反思</span><span><i class="challenge"></i>挑战</span><span><i class="before-join"></i>入群前</span><span><i class="before-stats"></i>统计启用前</span><span><i class="outside"></i>其他统计期外</span></div>'+
+    '<div class="ar-legend"><span><i class="draw"></i>打卡</span><span><i class="before-join"></i>入群前</span><span><i class="before-stats"></i>统计启用前</span><span><i class="outside"></i>其他统计期外</span></div>'+
     '</div><div class="ar-panel-group">'+
     '<div class="ar-section-head"><h2>月度创作趋势</h2><span>每月打卡天数</span></div>'+trend(d)+
     '</div></div>'+hero+
