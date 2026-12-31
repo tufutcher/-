@@ -207,3 +207,5 @@
 .ar-wall-level-row.is-locked .ar-wall-level-art{opacity:.45;filter:grayscale(1)}
 .ar-wall-level-row.is-locked .ar-wall-level-rate strong{color:#929ba5}
 @media(max-width:600px){.ar-wall-art .ar-medal-level{height:59px}.ar-wall-level-row{grid-template-columns:34px minmax(0,1fr) 53px;gap:5px}.ar-wall-level-art .ar-medal-svg{width:32px;height:36px}}
+
+.ar-row button.ar-purge{background:#fff4f3;color:#a52b30;border:1px solid #efcbc8;font-size:12px;padding:5px 9px;min-height:30px}.ar-row button.ar-purge:hover{background:#fbe5e3}.ar-protected{font-size:11px;color:#939ca5}

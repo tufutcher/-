@@ -1,4 +1,4 @@
-import {loadAnnualRecapSource,saveAnnualRecapSettings} from "../api/annual_recap.js";
+import {loadAnnualRecapSource,saveAnnualRecapSettings,previewAnnualMemberPurge,purgeAnnualMember} from "../api/annual_recap.js";
 import {annualDay,buildAnnualRoster,annualMemberData,knownStatsStart} from "./annual_recap_data.js";
 import {annualPoster,ANNUAL_WIDTH,escAnnual,balanceAnnualPoster,fitAnnualArtwork} from "./annual_recap_poster.js";
 import {makeAnnualZip} from "./annual_recap_zip.js";
@@ -218,7 +218,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
     '<select id="ar-sort" aria-label="排序"><option value="name">姓名排序</option><option value="draw">打卡天数</option><option value="xp">经验值</option><option value="ach">成就数量</option></select>'+
     '<button id="ar-export" type="button" class="ar-primary">批量导出 ZIP</button><button id="ar-retry" type="button" hidden>重试失败成员</button></div>'+
     '<progress class="ar-progress" id="ar-progress" value="0" max="1" hidden></progress><div class="ar-status" id="ar-status" role="status">正在读取历年记录…</div>'+
-    '<div class="ar-table-wrap"><table class="ar-table"><thead><tr><th>选择</th><th>成员 / 点击预览</th><th>入群日期</th><th>打卡</th><th>反思</th><th>挑战</th><th>经验值</th><th>成就</th></tr></thead><tbody id="ar-rows"></tbody></table></div></div>';
+    '<div class="ar-table-wrap"><table class="ar-table"><thead><tr><th>选择</th><th>成员 / 点击预览</th><th>入群日期</th><th>打卡</th><th>反思</th><th>挑战</th><th>经验值</th><th>成就</th><th>操作</th></tr></thead><tbody id="ar-rows"></tbody></table></div></div>';
   document.body.appendChild(modal);
   const $=id=>modal.querySelector("#"+id);
   let source=null,roster=[],year=validYear(Number(initialYear))?Number(initialYear):defaultYear(),selected=new Set(),changed=new Map(),startDirty=false,busy=false,failed=[],closed=false;
@@ -233,6 +233,59 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
   modal.onclick=e=>{if(e.target===modal)close();};
   function dataFor(member){return annualMemberData(member,year,{statsStart:start||inferredStart});}
   function rows(){return roster.map(dataFor);}
+  function protectedMember(member){
+    if(!member)return true;
+    const own=window.state?.user?.id;
+    const profiles=source?.profiles||[];
+    return profiles.some(p=>(p.id===own||p.is_admin===true)&&
+      (member.key==="profile:"+p.id||p.member_id&&member.key==="member:"+p.member_id))||
+      member.key==="profile:"+own;
+  }
+  async function clearMember(member){
+    if(busy||!source||protectedMember(member)||!window.state?.profile?.is_admin)return;
+    if(changed.size||startDirty){notify("请先保存日期设置，再执行清理。");return;}
+    lock(true);
+    let committed=false;
+    try{
+      status("正在核对「"+member.name+"」的全部关联记录…");
+      const plan=await previewAnnualMemberPurge(window.__sb,member.key);
+      const message="将永久清理「"+member.name+"」的所有年份网站记录：\n\n"+
+        "成员档案 "+plan.members.length+" 条、个人资料 "+plan.profiles.length+" 条\n"+
+        "打卡 "+plan.checkins.length+" 条、周报成员记录 "+plan.items.length+" 条、作品图片 "+plan.images.length+" 张。\n\n"+
+        "相关经验值和徽章将重新计算；不会删除整份周报或 Supabase Authentication 登录账号。此操作不可撤销。";
+      // Native confirmation is above the annual overlay and cannot be obscured.
+      if(!window.confirm(message)){showReady();return;}
+      const typed=window.prompt("为防止误删，请输入完整成员昵称以确认清理：");
+      if(typed!==member.name){status("已取消清理，未删除任何记录。");return;}
+      status("正在清理「"+member.name+"」…");
+      const result=await purgeAnnualMember(window.__sb,plan);
+      committed=true;
+      const ids=k=>new Set(result[k]||[]);
+      const members=ids("members"),profiles=ids("profiles"),checkins=ids("checkins"),items=ids("items"),images=ids("images");
+      // Immediately remove confirmed DB deletions even if the next network read fails.
+      source={...source,members:source.members.filter(x=>!members.has(x.id)),profiles:source.profiles.filter(x=>!profiles.has(x.id)),checkins:source.checkins.filter(x=>!checkins.has(x.id)),items:source.items.filter(x=>!items.has(x.id))};
+      roster=buildAnnualRoster(source);roster.forEach(m=>m.originalJoin=m.joinDate);
+      selected.delete(member.key);failed=failed.filter(k=>k!==member.key);
+      inferredStart=inferredStatsStart(roster,year);
+      const app=window.state;
+      if(window.setState&&app){
+        window.setState({
+          profiles:(app.profiles||[]).filter(p=>!profiles.has(p.id)),
+          checkins:(app.checkins||[]).filter(c=>!checkins.has(c.id)).map(c=>({...c,checkin_images:(c.checkin_images||[]).filter(i=>!images.has(i.id))})),
+          ...(profiles.has(app.viewUserId)?{view:"wall",viewUserId:null}:{})
+        });
+      }
+      const warnings=[...(result.warnings||[])];
+      try{
+        source=await loadAnnualRecapSource(window.__sb);
+        roster=buildAnnualRoster(source);roster.forEach(m=>m.originalJoin=m.joinDate);
+        inferredStart=inferredStatsStart(roster,year);
+      }catch(e){warnings.push("重新读取数据库失败，请刷新核对："+e.message);}
+      document.getElementById("annual-badge-wall")?.remove();
+      status("「"+member.name+"」的网站数据库记录已清理，年度经验值及徽章墙已更新。"+(warnings.length?"\n部分文件或刷新需核对：\n"+warnings.join("\n"):"")+(plan.profiles.length?"\n登录账号如需删除，请到 Supabase Authentication 操作。":""),warnings.length>0);
+    }catch(e){status((committed?"数据库已清理，后续更新失败：":"清理未确认完成：")+e.message,true);}
+    finally{lock(false);}
+  }
   $("ar-badge-wall").onclick=()=>{if(!source||busy)return;openAnnualBadgeWall(rows(),year,{unsaved:Boolean(changed.size||startDirty)});};
   function lock(v){busy=v;modal.querySelectorAll("button,input,select").forEach(x=>x.disabled=v);if(!v)render();}
   function controls(){
@@ -259,8 +312,9 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
       '<td><button class="ar-name" type="button" data-preview title="预览 '+escAnnual(d.name)+'">'+escAnnual(d.name)+'</button></td>'+
       '<td><input type="date" data-join aria-label="'+escAnnual(d.name)+'入群日期" max="'+annualDay(new Date())+'" value="'+escAnnual(d.joinDate)+'" '+(d.targetId?"":"disabled")+'>'+
       (d.joinConflict?'<span class="ar-warn" title="填写日期晚于历史记录，早期数据仍计入">日期冲突</span>':!d.joinDate&&d.firstInYear?'<span class="ar-warn" title="按最早可用记录估算">估算</span>':"")+'</td>'+
-      '<td>'+d.draw.length+'</td><td>'+d.reflect.length+'</td><td>'+d.challenge.length+'</td><td>'+d.xp+'</td><td>'+d.achievements.length+'</td></tr>').join("")||
-      '<tr><td colspan="8">没有符合筛选条件的成员。</td></tr>';
+      '<td>'+d.draw.length+'</td><td>'+d.reflect.length+'</td><td>'+d.challenge.length+'</td><td>'+d.xp+'</td><td>'+d.achievements.length+'</td>'+
+      '<td>'+(protectedMember(d)?'<span class="ar-protected">受保护</span>':'<button type="button" class="ar-purge" data-purge title="永久清理该成员所有年份的网站记录">清理痕迹</button>')+'</td></tr>').join("")||
+      '<tr><td colspan="9">没有符合筛选条件的成员。</td></tr>';
     controls();
   }
   function showReady(){
@@ -295,8 +349,10 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
     render();
   };
   $("ar-rows").onclick=e=>{
-    const b=e.target.closest("[data-preview]");if(!b||busy)return;
-    const member=roster.find(m=>m.key===b.closest("[data-key]").dataset.key);if(member)openPreview(dataFor(member)).catch(e=>notify(e.message));
+    const b=e.target.closest("[data-preview],[data-purge]");if(!b||busy)return;
+    const member=roster.find(m=>m.key===b.closest("[data-key]").dataset.key);if(!member)return;
+    if(b.matches("[data-purge]")){clearMember(member);return;}
+    openPreview(dataFor(member)).catch(e=>notify(e.message));
   };
   $("ar-save").onclick=async()=>{
     lock(true);status("正在保存日期设置…");
