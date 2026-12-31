@@ -55,7 +55,6 @@ export function annualAchievements(d,{includeLocked=false}={}){
     add(inWindow(start,end)||(!d.estimated&&d.joinDate>=start&&d.joinDate<=end&&d.hasData),"founders","第一批同行者","Ⅰ","2026.03.30–04.30期间入群或打卡","community","crown");
   }
   add(!d.estimated&&Boolean(d.joinDate)&&d.drawSet.has(nextDay(d.joinDate,99)),"joinDay100","百日之约","100","入群第100天完成打卡","community","diamond");
-  add(!d.estimated&&d.joinDate.startsWith(d.year+"-12-")&&d.draw.some(x=>x.date>=d.joinDate),"decJoin","岁末相遇","12","12月加入社群并完成打卡","community","ticket");
   add(!d.estimated&&d.drawSet.has(d.joinDate)&&d.draw[0]?.date===d.joinDate,"welcome","见面礼","01","入群当天首次打卡","community","diamond");
   add(!d.estimated&&d.joinDate.startsWith(String(d.year))&&nextDay(d.joinDate,6)<=d.end&&Array.from({length:7},(_,i)=>nextDay(d.joinDate,i)).filter(x=>d.drawSet.has(x)).length>=5,"firstweek","初来乍到","5","入群首7天至少打卡5天","community","shield");
   add(d.drawSet.has(d.year+"-01-01"),"newyear","开年第一笔","01.01","1月1日完成打卡","fun","star");
