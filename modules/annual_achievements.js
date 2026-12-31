@@ -20,7 +20,7 @@ const series=[
   {id:"badgeStreak",name:"星火相传",group:"collect",thresholds:[4,8,12,20],unit:"周",label:"连续获得周度徽章",read:(d,w)=>longestRun([...w].filter(x=>x[1]>=3).map(x=>x[0]))},
   {id:"fullmoon",name:"满月纪念",group:"fun",thresholds:[1,3,6,9],unit:"个月",label:"累计完整自然月全勤",read:d=>d.months.filter(m=>m.full&&m.rate===1).length},
   {id:"steadyMonths",name:"持续创作",group:"streak",thresholds:[3,6,9,12],unit:"个月",label:"有打卡记录",read:d=>d.months.filter(m=>m.draw>0).length},
-  {id:"xpTrail",name:"经验值足迹",group:"collect",thresholds:[50,150,300,500,1000,2000,3000,5000],unit:" XP",label:"年度累计",read:d=>d.xp}
+  {id:"xpTrail",name:"经验值足迹",group:"collect",thresholds:[10,50,100,200,400,700,1000,1500],unit:" XP",label:"年度累计",read:d=>d.xp}
 ];
 function levelShape(level,max){
   if(level<=1)return "round";
