@@ -61,6 +61,21 @@ begin
     raise exception 'Administrator accounts cannot be purged here';
   end if;
   if cardinality(member_ids)+cardinality(user_ids)+cardinality(checkin_ids)+cardinality(item_ids)=0 then raise exception 'No matching records; refresh the roster'; end if;
+  -- A stale link must never cause another roster entry to be removed as a side effect.
+  if exists(select 1 from public.checkins where weekly_report_item_id=any(item_ids) and not (id=any(checkin_ids))) then
+    raise exception 'A weekly record is linked to a check-in outside the selected member';
+  end if;
+  if exists(select 1 from public.checkins where id=any(checkin_ids) and weekly_report_item_id is not null and
+    exists(select 1 from public.weekly_report_items w where w.id=weekly_report_item_id and not (w.id=any(item_ids)))) then
+    raise exception 'A check-in is linked to a weekly record outside the selected member';
+  end if;
+  if exists(select 1 from public.checkin_images where user_id=any(user_ids) and not (checkin_id=any(checkin_ids))) then
+    raise exception 'An image belongs to a check-in outside the selected member';
+  end if;
+  if exists(select 1 from public.checkin_images i join public.profiles p on p.id=i.user_id
+    where i.checkin_id=any(checkin_ids) and not (p.id=any(user_ids))) then
+    raise exception 'An image is linked to another profile; review bindings first';
+  end if;
   select coalesce(array_agg(id order by id),'{}'::uuid[]) into image_ids from public.checkin_images where checkin_id=any(checkin_ids) or user_id=any(user_ids);
   plan := jsonb_build_object('key',p_key,'members',to_jsonb(member_ids),'profiles',to_jsonb(user_ids),'checkins',to_jsonb(checkin_ids),'items',to_jsonb(item_ids),'images',to_jsonb(image_ids));
   if p_expected is null then return plan; end if;
