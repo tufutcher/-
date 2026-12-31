@@ -242,3 +242,5 @@
 @media(hover:none){#annual-recap-manager .ar-list-art-replace{opacity:1}}
 
 #annual-recap-manager .ar-cloud-tools{margin-top:9px;font-size:12px;color:#00849a}#annual-recap-manager .ar-cloud-note{color:#65707c}#annual-recap-manager .ar-cloud-mark{display:block;font-size:10px;color:#a96512;margin-top:2px}#annual-recap-manager .ar-cloud-mark.is-cloud{color:#00849a}#annual-recap-manager .ar-list-art-pick:disabled{cursor:default;opacity:.7}
+
+#annual-recap-manager #ar-cloud-state.error{color:#a52b30}#annual-recap-manager .ar-cloud-error{display:block;max-width:120px;white-space:normal;overflow-wrap:anywhere;font-size:10px;color:#a52b30;margin-top:3px}

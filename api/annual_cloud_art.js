@@ -7,10 +7,24 @@ export async function cloudArtRows(sb,d){
   if(error){if(missingSchema(error))throw new Error(migrationMessage);throw new Error(error.message);}
   return Object.fromEntries((data||[]).map(r=>[r.side,r]));
 }
-export async function cloudArtReady(sb){
-  const {error}=await sb.from("annual_recap_art").select("year").limit(1);
-  if(error){if(missingSchema(error))throw new Error(migrationMessage);throw new Error(error.message);}
-  return true;
+export async function cloudArtReady(sb,year){
+  if(!sb)throw new Error("数据库连接不存在，请刷新网页");
+  const session=await sb.auth.getUser();
+  if(session.error||!session.data?.user)throw new Error("登录会话无效，请重新登录："+(session.error?.message||"未登录"));
+  const {data:profile,error:profileError}=await sb.from("profiles").select("id,username,is_admin").eq("id",session.data.user.id).maybeSingle();
+  if(profileError)throw new Error("管理员资料读取失败："+profileError.message);
+  if(profile?.is_admin!==true)throw new Error("当前登录账号没有数据库管理员权限，请检查 profiles.is_admin");
+  let query=sb.from("annual_recap_art").select("object_path",{count:"exact"}).not("object_path","is",null);
+  if(year)query=query.eq("year",year);
+  const {data,error,count}=await query.limit(1);
+  if(error){if(missingSchema(error))throw new Error(migrationMessage);throw new Error("云端记录查询失败："+error.message);}
+  const total=count??(data||[]).length;
+  // Verify an existing object can actually be read, not only that its metadata is visible.
+  if(data?.[0]?.object_path){
+    const {data:signed,error:signError}=await sb.storage.from(BUCKET).createSignedUrl(data[0].object_path,60);
+    if(signError||!signed?.signedUrl)throw new Error("可见 "+total+" 张云端记录，但存储读取失败："+(signError?.message||"无法生成访问链接"));
+  }
+  return {username:profile.username||"管理员",total};
 }
 export async function loadCloudArtItem(sb,row,{thumbnail=false}={}){
   if(!row?.object_path)return null;
