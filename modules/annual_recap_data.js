@@ -9,7 +9,8 @@ export function annualDay(value){
   const p=Object.fromEntries(dateFormat.formatToParts(d).map(x=>[x.type,x.value]));
   return p.year+"-"+p.month+"-"+p.day;
 }
-export const knownStatsStart=year=>Number(year)===2026?"2026-03-30":"";
+export const COMMUNITY_STATS_START="2026-03-30";
+export const knownStatsStart=year=>Number(year)===2026?COMMUNITY_STATS_START:"";
 const dayMs=86400000;
 export function addAnnualDays(d,n){return new Date(Date.parse(d+"T00:00:00Z")+n*dayMs).toISOString().slice(0,10);}
 export function countAnnualDays(a,b){return a&&b&&a<=b?Math.round((Date.parse(b)-Date.parse(a))/dayMs)+1:0;}
@@ -65,12 +66,15 @@ export function buildAnnualRoster({members=[],profiles=[],checkins=[],reports=[]
 }
 export function annualMemberData(member,year,{today=annualDay(new Date()),statsStart=knownStatsStart(year)}={}){
   const start=year+"-01-01",end=minDate(year+"-12-31",today);
-  const all=[...member.days.values()].filter(d=>d.date<=end).sort((a,b)=>a.date.localeCompare(b.date));
-  const rows=all.filter(d=>d.date>=start);
+  // Community launch is a hard boundary, even when a stored setting predates it.
+  // A later configured annual start is also respected for that year.
+  statsStart=maxDate(start,COMMUNITY_STATS_START,statsStart);
+  const all=[...member.days.values()].filter(d=>d.date>=COMMUNITY_STATS_START&&d.date<=end&&(d.date<start||d.date>=statsStart)).sort((a,b)=>a.date.localeCompare(b.date));
+  const rows=all.filter(d=>d.date>=statsStart);
   const first=all[0]?.date||"",firstInYear=rows[0]?.date||"";
   const join=member.joinDate||"";
   const requested=maxDate(start,join||first,statsStart);
-  // Historical records must never be discarded even if a manually entered date conflicts.
+  // Keep in-period records even when the manually entered personal join date conflicts.
   const effective=firstInYear&&firstInYear<requested?firstInYear:requested;
   const estimated=!join;
   const periodDays=(join||first)?countAnnualDays(effective,end):0;

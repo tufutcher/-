@@ -1,5 +1,5 @@
 import {loadAnnualRecapSource,saveAnnualRecapSettings,previewAnnualMemberPurge,purgeAnnualMember} from "../api/annual_recap.js";
-import {annualDay,buildAnnualRoster,annualMemberData,knownStatsStart} from "./annual_recap_data.js";
+import {annualDay,buildAnnualRoster,annualMemberData,knownStatsStart,COMMUNITY_STATS_START} from "./annual_recap_data.js";
 import {annualPoster,ANNUAL_WIDTH,escAnnual,balanceAnnualPoster,fitAnnualArtwork} from "./annual_recap_poster.js";
 import {makeAnnualZip} from "./annual_recap_zip.js";
 import {openAnnualBadgeWall} from "./annual_badge_wall.js";
@@ -80,12 +80,14 @@ export async function renderAnnualPng(d){
   }finally{stage.remove();releaseArtUrls(urls);}
 }
 function statStart(source,year){
-  return source.settings.find(s=>Number(s.year)===year)?.stats_start||knownStatsStart(year);
+  const saved=source.settings.find(s=>Number(s.year)===year)?.stats_start||"";
+  const floor=knownStatsStart(year);
+  return floor&&saved<floor?floor:saved;
 }
 function inferredStatsStart(roster,year){
   if(knownStatsStart(year))return knownStatsStart(year);
   let first="";
-  for(const member of roster)for(const date of member.days.keys())if(!first||date<first)first=date;
+  for(const member of roster)for(const date of member.days.keys())if(date>=COMMUNITY_STATS_START&&(!first||date<first))first=date;
   return first&&first>year+"-01-01"?first:year+"-01-01";
 }
 function validYear(year){return Number.isInteger(year)&&year>=1900&&year<=maxYear();}
@@ -212,7 +214,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
   const existing=document.getElementById("annual-recap-manager");if(existing)return;
   const modal=document.createElement("div");modal.id="annual-recap-manager";modal.className="ar-overlay";
   modal.innerHTML='<div class="ar-dialog"><div class="ar-toolbar"><h2>年度回顾管理</h2><div class="ar-tools"><button id="ar-badge-wall" type="button">年度徽章墙</button><button id="ar-manager-close" type="button">关闭</button></div></div>'+
-    '<div class="ar-tools"><label>回顾年份 <select id="ar-year"></select></label><label>全群统计起点 <input id="ar-start" type="date" title="2026年默认3月30日；其他年度留空时使用最早可用记录估算"></label><button id="ar-save" class="ar-primary" type="button">保存日期设置</button></div>'+
+    '<div class="ar-tools"><label>回顾年份 <select id="ar-year"></select></label><label>全群统计起点 <input id="ar-start" type="date" title="2026年3月30日为最早可统计日期；此前记录不计入年度统计"></label><button id="ar-save" class="ar-primary" type="button">保存日期设置</button></div>'+
     '<div id="ar-manager-stats" class="ar-manager-stats"></div><div class="ar-tools">'+
     '<label><input id="ar-select-all" type="checkbox"> 全选有数据成员</label><input id="ar-search" placeholder="搜索成员" aria-label="搜索成员"><label><input type="checkbox" id="ar-missing"> 仅未填入群日期</label>'+
     '<select id="ar-sort" aria-label="排序"><option value="name">姓名排序</option><option value="draw">打卡天数</option><option value="xp">经验值</option><option value="ach">成就数量</option></select>'+
@@ -311,7 +313,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
       '<td><input type="checkbox" data-check '+(selected.has(d.key)?"checked ":"")+(d.hasData?"":"disabled ")+'aria-label="选择 '+escAnnual(d.name)+'"></td>'+
       '<td><button class="ar-name" type="button" data-preview title="预览 '+escAnnual(d.name)+'">'+escAnnual(d.name)+'</button></td>'+
       '<td><input type="date" data-join aria-label="'+escAnnual(d.name)+'入群日期" max="'+annualDay(new Date())+'" value="'+escAnnual(d.joinDate)+'" '+(d.targetId?"":"disabled")+'>'+
-      (d.joinConflict?'<span class="ar-warn" title="填写日期晚于历史记录，早期数据仍计入">日期冲突</span>':!d.joinDate&&d.firstInYear?'<span class="ar-warn" title="按最早可用记录估算">估算</span>':"")+'</td>'+
+      (d.joinConflict?'<span class="ar-warn" title="入群日期晚于统计期内的实际记录，仍保留这些记录">日期冲突</span>':!d.joinDate&&d.firstInYear?'<span class="ar-warn" title="按最早可用记录估算">估算</span>':"")+'</td>'+
       '<td>'+d.draw.length+'</td><td>'+d.reflect.length+'</td><td>'+d.challenge.length+'</td><td>'+d.xp+'</td><td>'+d.achievements.length+'</td>'+
       '<td>'+(protectedMember(d)?'<span class="ar-protected">受保护</span>':'<button type="button" class="ar-purge" data-purge title="永久清理该成员所有年份的网站记录">清理痕迹</button>')+'</td></tr>').join("")||
       '<tr><td colspan="9">没有符合筛选条件的成员。</td></tr>';
@@ -320,17 +322,17 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
   function showReady(){
     if(!source.schemaReady)status("数据库尚未升级：请先在 Supabase SQL Editor 执行 supabase-annual-recap-migration.sql。当前可以预览和导出，日期修改仅本次页面有效。",true);
     else if(changed.size||startDirty)status("有尚未保存的日期设置。预览和导出将使用当前填写的值。");
-    else status("已读取历年记录。全群统计起点："+(start||inferredStart)+(start===knownStatsStart(year)&&start?"（社群统计启用日）":start?"（手动设置）":"（由最早记录推算）")+"。未填写入群日期时按最早记录估算；社群时长成就仅依据手动确认日期。");
+    else status("已读取历年记录。全群统计起点："+(start||inferredStart)+(start===knownStatsStart(year)&&start?"（社群统计启用日）":start?"（手动设置）":"（由最早记录推算）")+"。统计起点前的记录不计入年度统计；未填写入群日期时按最早有效记录估算，社群时长成就仅依据手动确认日期。");
   }
   $("ar-year").onchange=()=>{
     if(startDirty&&!window.confirm("本年度统计起点尚未保存，是否放弃该修改并切换年份？")){$("ar-year").value=String(year);return;}
     year=Number($("ar-year").value);start=originalStart=statStart(source,year);inferredStart=inferredStatsStart(roster,year);startDirty=false;
-    $("ar-start").min=year+"-01-01";$("ar-start").max=year===maxYear()?annualDay(new Date()):year+"-12-31";$("ar-start").value=start;defaultSelection();render();showReady();
+    $("ar-start").min=knownStatsStart(year)||year+"-01-01";$("ar-start").max=year===maxYear()?annualDay(new Date()):year+"-12-31";$("ar-start").value=start;defaultSelection();render();showReady();
   };
   $("ar-start").onchange=()=>{
     const v=$("ar-start").value||knownStatsStart(year);
     $("ar-start").value=v;
-    if(v&&(v.slice(0,4)!==String(year)||v>annualDay(new Date()))){$("ar-start").value=start;status("统计起点必须在选定年度且不能是未来日期。",true);return;}
+    if(v&&(v.slice(0,4)!==String(year)||v<(knownStatsStart(year)||year+"-01-01")||v>annualDay(new Date()))){$("ar-start").value=start;status("统计起点必须在选定年度、不能早于社群启用日或晚于今天。",true);return;}
     start=v;startDirty=start!==originalStart;render();showReady();
   };
   $("ar-select-all").onchange=e=>{selected=e.target.checked?new Set(rows().filter(d=>d.hasData).map(d=>d.key)):new Set();render();};
@@ -390,7 +392,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
     source=await loadAnnualRecapSource(window.__sb);if(closed)return;
     roster=buildAnnualRoster(source);roster.forEach(m=>m.originalJoin=m.joinDate);
     $("ar-year").innerHTML=yearOptions(roster,year);
-    start=originalStart=statStart(source,year);inferredStart=inferredStatsStart(roster,year);$("ar-start").min=year+"-01-01";$("ar-start").max=year===maxYear()?annualDay(new Date()):year+"-12-31";$("ar-start").value=start;
+    start=originalStart=statStart(source,year);inferredStart=inferredStatsStart(roster,year);$("ar-start").min=knownStatsStart(year)||year+"-01-01";$("ar-start").max=year===maxYear()?annualDay(new Date()):year+"-12-31";$("ar-start").value=start;
     defaultSelection();showReady();
   }catch(e){status("读取数据失败，未生成报告："+e.message,true);}
   finally{lock(false);if(!source)modal.querySelectorAll("button,input,select").forEach(el=>{if(el.id!=="ar-manager-close")el.disabled=true;});}

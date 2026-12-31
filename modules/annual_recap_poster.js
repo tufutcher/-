@@ -71,7 +71,7 @@ export function annualPoster(d,images={},options={}){
   const hasImages=Boolean(imgUrl(images.first)||imgUrl(images.last));
   const dates=d.joinDate?"入群 "+escAnnual(d.joinDate)+" · 截至本期在群 "+d.joinedDays+" 天": "入群日期未填写";
   const period=d.periodDays?escAnnual(d.effective)+" — "+escAnnual(d.end):"暂无可统计周期";
-  const note=d.joinConflict?"设置的统计或入群日期晚于历史记录；已保留早期记录。":d.estimated?"入群日期未知，个人统计起点按最早记录估算。":"";
+  const note=d.joinConflict?"入群日期晚于统计期内的实际记录；已保留统计期内记录。":d.estimated?"入群日期未知，个人统计起点按最早记录估算。":"";
   const peak=d.peak.length?d.peak.map(x=>x+"月").join(" / "):"—";
   const weekdays=d.favoriteWeekdays.map(i=>"星期"+"一二三四五六日"[i]).join(" / ")||"—";
   const parts=[["打卡",d.scoreParts.draw,"#0CC0DF"],["反思",d.scoreParts.reflection,"#398CE6"],["挑战",d.scoreParts.challenge,"#ED5555"]];
