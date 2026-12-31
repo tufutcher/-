@@ -1,12 +1,13 @@
 import {loadAnnualRecapSource,saveAnnualRecapSettings} from "../api/annual_recap.js";
 import {annualDay,buildAnnualRoster,annualMemberData,knownStatsStart} from "./annual_recap_data.js";
-import {annualPoster,ANNUAL_WIDTH,escAnnual} from "./annual_recap_poster.js";
+import {annualPoster,ANNUAL_WIDTH,escAnnual,balanceAnnualPoster,fitAnnualArtwork} from "./annual_recap_poster.js";
 import {makeAnnualZip} from "./annual_recap_zip.js";
 import {loadReportUploads,saveReportUploads} from "./personal_report_uploads.js";
 
 const maxYear=()=>Number(annualDay(new Date()).slice(0,4));
 const defaultYear=()=>Math.min(2026,maxYear());
-const coverKey=d=>"annual-recap:"+d.key+":"+d.year+":cover";
+const artKey=(d,side)=>"annual-recap:"+d.key+":"+d.year+":art:"+side;
+const ART_SIDES=["first","last"];
 const filename=d=>d.year+"_"+d.name.replace(/[\\/:*?"<>|\u0000-\u001f]/g,"_").slice(0,90)+"_"+d.key.replace(/[^a-z0-9]/gi,"").slice(-8)+".png";
 function ensureCss(){
   let el=document.getElementById("annual-recap-styles");
@@ -27,7 +28,16 @@ function download(blob,name){
   const url=URL.createObjectURL(blob),a=document.createElement("a");
   a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
-async function readCover(d){try{return (await loadReportUploads(coverKey(d)))[0]||null;}catch(e){console.warn("annual cover storage",e);return null;}}
+async function readAnnualArt(d){
+  // Separate keys preserve the old annual cover without guessing which date it depicts.
+  const items=await Promise.all(ART_SIDES.map(async side=>(await loadReportUploads(artKey(d,side)))[0]||null));
+  return {first:items[0],last:items[1]};
+}
+function makeArtUrls(items){
+  return Object.fromEntries(ART_SIDES.map(side=>[side,items[side]?URL.createObjectURL(items[side].blob):""]));
+}
+function releaseArtUrls(urls){for(const url of Object.values(urls||{}))if(url)URL.revokeObjectURL(url);}
+
 async function waitImage(img){
   if(img.complete)return img.naturalWidth>0;
   return new Promise(resolve=>{
@@ -40,27 +50,30 @@ async function waitImage(img){
 export async function renderAnnualPng(d){
   await ensureCss();
   if(typeof window.html2canvas!=="function")throw new Error("图片导出组件未加载，请刷新重试");
-  const cover=await readCover(d),url=cover?URL.createObjectURL(cover.blob):"";
+  const art=await readAnnualArt(d),urls=makeArtUrls(art);
   const stage=document.createElement("div");stage.className="ar-export-stage";
   try{
-    stage.innerHTML=annualPoster(d,url);document.body.appendChild(stage);
+    stage.innerHTML=annualPoster(d,urls);document.body.appendChild(stage);
     const paper=stage.querySelector(".ar-paper");
-    for(const img of paper.querySelectorAll("img")){
-      const loaded=await waitImage(img);
-      if(!loaded){
-        if(img.closest(".ar-cover"))throw new Error("横图无法读取，请更换图片");
-        const avatar=img.parentElement;avatar.textContent=Array.from(d.name)[0]||"·";
-      }
-    }
     if(document.fonts?.ready)await document.fonts.ready;
+    await Promise.all([...paper.querySelectorAll("img")].map(async img=>{
+      if(!await waitImage(img))throw new Error(img.alt+"图片无法读取，请更换图片");
+    }));
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-    const height=Math.ceil(paper.getBoundingClientRect().height);
-    if(height<300)throw new Error("年度海报尺寸异常");
-    const scale=Math.min(2,16000/height,Math.sqrt(40000000/(ANNUAL_WIDTH*height)));
+    const layout=balanceAnnualPoster(paper);
+    paper.querySelectorAll(".ar-art-frame img").forEach(fitAnnualArtwork);
+    const {height}=layout;
+    if(paper.offsetHeight!==height||paper.querySelector(".ar-square").offsetHeight!==ANNUAL_WIDTH)throw new Error("年度海报中心尺寸异常");
+    // Use an integer or half-integer scale so the exported square is also exact.
+    const limit=Math.min(2,16000/height,Math.sqrt(40000000/(ANNUAL_WIDTH*height)));
+    const scale=limit>=2?2:limit>=1?1:limit>=.5?.5:0;
+    if(!scale)throw new Error("海报过长，无法安全导出");
     const canvas=await window.html2canvas(paper,{backgroundColor:"#fff",scale,width:ANNUAL_WIDTH,height,windowWidth:1400,windowHeight:height+40,scrollX:0,scrollY:0,useCORS:true,logging:false});
-    try{return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error("PNG 编码失败")),"image/png"));}
-    finally{canvas.width=0;canvas.height=0;}
-  }finally{stage.remove();if(url)URL.revokeObjectURL(url);}
+    try{
+      if(canvas.width!==ANNUAL_WIDTH*scale||canvas.height!==height*scale)throw new Error("导出尺寸不符合中心裁切要求");
+      return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error("PNG 编码失败")),"image/png"));
+    }finally{canvas.width=0;canvas.height=0;}
+  }finally{stage.remove();releaseArtUrls(urls);}
 }
 function statStart(source,year){
   return source.settings.find(s=>Number(s.year)===year)?.stats_start||knownStatsStart(year);
@@ -79,66 +92,103 @@ function yearOptions(roster,chosen){
 }
 async function openPreview(d,{yearChange=null,yearOptionsHtml=""}={}){
   await ensureCss();
-  document.getElementById("annual-recap-preview")?.remove();
+  const old=document.getElementById("annual-recap-preview");
+  if(old){if(old.__close)old.__close();if(old.isConnected)return;}
   const modal=document.createElement("div");
   modal.id="annual-recap-preview";modal.className="ar-overlay ar-preview-overlay";
   modal.innerHTML='<div class="ar-dialog ar-preview-dialog"><div class="ar-toolbar"><h2>年度回顾 · '+escAnnual(d.name)+'</h2>'+
     '<div class="ar-tools">'+(yearChange?'<select id="ar-preview-year" aria-label="回顾年份">'+yearOptionsHtml+'</select>':"")+
-    '<button type="button" id="ar-cover-add">上传年度横图</button><button type="button" id="ar-cover-remove" hidden>移除横图</button>'+
-    '<input type="file" id="ar-cover-file" accept="image/*" hidden><button type="button" id="ar-export-one" class="ar-primary">导出 PNG</button><button type="button" id="ar-preview-close">关闭</button></div></div>'+
-    '<div class="ar-preview-scroll"></div></div>';
+    '<button type="button" id="ar-view-square" aria-pressed="false">QQ 方形预览</button>'+
+    '<button type="button" data-ar-upload="first">上传首次作品</button><button type="button" data-ar-remove="first" hidden>移除首次</button>'+
+    '<button type="button" data-ar-upload="last">上传末次作品</button><button type="button" data-ar-remove="last" hidden>移除末次</button>'+
+    '<input type="file" id="ar-art-file" accept="image/*" hidden><button type="button" id="ar-export-one" class="ar-primary">导出 PNG</button><button type="button" id="ar-preview-close">关闭</button></div></div>'+
+    '<div id="ar-preview-dimensions" class="ar-status"></div><div class="ar-preview-scroll"></div></div>';
   document.body.appendChild(modal);
   const scroll=modal.querySelector(".ar-preview-scroll");
-  let cover=null,url="",closed=false,busy=false,observer=null,version=0;
+  const input=modal.querySelector("#ar-art-file");
+  let art={first:null,last:null},urls={},closed=false,busy=false,observer=null,squareMode=false,pendingSide="first",layout=null;
   function scale(){
-    const wrap=scroll.querySelector(".ar-paper-wrap"),paper=wrap?.querySelector(".ar-paper");if(!paper)return;
+    const wrap=scroll.querySelector(".ar-paper-wrap"),paper=wrap?.querySelector(".ar-paper");if(!paper||!layout)return;
     const factor=Math.min(1,Math.max(.2,(scroll.clientWidth-28)/ANNUAL_WIDTH));
-    paper.style.transform="scale("+factor+")";wrap.style.width=Math.ceil(ANNUAL_WIDTH*factor)+"px";wrap.style.height=Math.ceil(paper.offsetHeight*factor)+"px";
+    const translate=squareMode?-layout.sideHeight*factor:0;
+    paper.style.transform="translateY("+translate+"px) scale("+factor+")";
+    wrap.style.width=Math.ceil(ANNUAL_WIDTH*factor)+"px";
+    wrap.style.height=Math.ceil((squareMode?ANNUAL_WIDTH:layout.height)*factor)+"px";
+    modal.querySelector("#ar-preview-dimensions").textContent=
+      "海报 "+ANNUAL_WIDTH+" × "+layout.height+" px · 上下各 "+layout.sideHeight+" px · 中心 "+ANNUAL_WIDTH+" × "+ANNUAL_WIDTH+" px";
+  }
+  function measure(){
+    const paper=scroll.querySelector(".ar-paper");if(!paper||closed)return;
+    layout=balanceAnnualPoster(paper);
+    paper.querySelectorAll(".ar-art-frame img").forEach(fitAnnualArtwork);
+    scale();
   }
   function redraw(){
-    if(url)URL.revokeObjectURL(url);url=cover?URL.createObjectURL(cover.blob):"";
-    modal.querySelector("#ar-cover-remove").hidden=!cover;
-    scroll.innerHTML='<div class="ar-paper-wrap">'+annualPoster(d,url)+'</div>';
+    releaseArtUrls(urls);urls=makeArtUrls(art);
+    ART_SIDES.forEach(side=>{modal.querySelector('[data-ar-remove="'+side+'"]').hidden=!art[side];});
+    scroll.classList.toggle("ar-square-preview",squareMode);
+    const toggle=modal.querySelector("#ar-view-square");
+    toggle.textContent=squareMode?"完整海报预览":"QQ 方形预览";
+    toggle.setAttribute("aria-pressed",String(squareMode));
+    scroll.innerHTML='<div class="ar-paper-wrap">'+annualPoster(d,urls,{editing:!squareMode})+'</div>';
+    // Use natural unscaled dimensions, not viewport measurements, for the geometry.
+    measure();
+    const paper=scroll.querySelector(".ar-paper");
+    paper.querySelectorAll("img").forEach(img=>{
+      if(img.complete)fitAnnualArtwork(img);
+      else img.addEventListener("load",()=>{if(!closed&&img.isConnected)fitAnnualArtwork(img);},{once:true});
+    });
     observer?.disconnect();
-    if(typeof ResizeObserver!=="undefined"){observer=new ResizeObserver(scale);observer.observe(scroll);observer.observe(scroll.querySelector(".ar-paper"));}
-    requestAnimationFrame(scale);
+    if(typeof ResizeObserver!=="undefined"){observer=new ResizeObserver(scale);observer.observe(scroll);}
+    if(document.fonts?.ready)document.fonts.ready.then(()=>{if(!closed&&paper.isConnected)measure();});
+    scroll.scrollTop=0;requestAnimationFrame(scale);
   }
   function close(){
     if(busy)return;
-    closed=true;observer?.disconnect();if(url)URL.revokeObjectURL(url);modal.remove();
+    closed=true;observer?.disconnect();releaseArtUrls(urls);modal.remove();
   }
+  modal.__close=close;
   function lock(v){
     busy=v;modal.querySelectorAll("button,input,select").forEach(el=>el.disabled=v);
   }
+  function choose(side){if(busy||!ART_SIDES.includes(side))return;pendingSide=side;input.click();}
   modal.querySelector("#ar-preview-close").onclick=close;
   modal.onclick=e=>{if(e.target===modal)close();};
+  modal.querySelector("#ar-view-square").onclick=()=>{squareMode=!squareMode;redraw();};
+  modal.querySelectorAll("[data-ar-upload]").forEach(b=>b.onclick=()=>choose(b.dataset.arUpload));
+  scroll.addEventListener("click",e=>{const hit=e.target.closest("[data-ar-art]");if(hit)choose(hit.dataset.arArt);});
+  scroll.addEventListener("keydown",e=>{const hit=e.target.closest("[data-ar-art]");if(hit&&(e.key==="Enter"||e.key===" ")){e.preventDefault();choose(hit.dataset.arArt);}});
   const yearInput=modal.querySelector("#ar-preview-year");
   if(yearInput)yearInput.onchange=async()=>{
-    const ticket=++version;lock(true);
-    try{d=yearChange(Number(yearInput.value));cover=await readCover(d);if(!closed&&ticket===version)redraw();}
-    catch(e){notify(e.message);}finally{lock(false);}
+    lock(true);
+    try{
+      const next=yearChange(Number(yearInput.value)),nextArt=await readAnnualArt(next);
+      d=next;art=nextArt;redraw();
+    }catch(e){yearInput.value=String(d.year);notify("读取年度作品失败："+e.message);}finally{lock(false);}
   };
-  const input=modal.querySelector("#ar-cover-file");
-  modal.querySelector("#ar-cover-add").onclick=()=>input.click();
   input.onchange=async()=>{
-    const file=input.files?.[0];input.value="";if(!file)return;
+    const file=input.files?.[0],side=pendingSide;input.value="";if(!file)return;
     if(!file.type.startsWith("image/")||file.size>20*1024*1024){notify("请选择不超过20MB的图片");return;}
     lock(true);
     try{
       const testUrl=URL.createObjectURL(file),testImg=new Image();testImg.src=testUrl;
       let ok;try{ok=await waitImage(testImg);}finally{URL.revokeObjectURL(testUrl);}
       if(!ok)throw new Error("无法读取该图片");
-      const item={id:"annual-cover-"+Date.now(),name:file.name,blob:file};
-      await saveReportUploads(coverKey(d),[item]);cover=item;redraw();
-    }catch(e){notify("横图保存失败："+e.message);}finally{lock(false);}
+      const item={id:"annual-"+side+"-"+Date.now(),name:file.name,blob:file};
+      await saveReportUploads(artKey(d,side),[item]);art[side]=item;redraw();
+    }catch(e){notify("作品保存失败："+e.message);}finally{lock(false);}
   };
-  modal.querySelector("#ar-cover-remove").onclick=async()=>{
-    lock(true);try{await saveReportUploads(coverKey(d),[]);cover=null;redraw();}catch(e){notify(e.message);}finally{lock(false);}
-  };
+  modal.querySelectorAll("[data-ar-remove]").forEach(b=>b.onclick=async()=>{
+    const side=b.dataset.arRemove;
+    lock(true);try{await saveReportUploads(artKey(d,side),[]);art[side]=null;redraw();}catch(e){notify(e.message);}finally{lock(false);}
+  });
   modal.querySelector("#ar-export-one").onclick=async()=>{
     lock(true);try{download(await renderAnnualPng(d),filename(d));}catch(e){notify("导出失败："+e.message);}finally{lock(false);}
   };
-  cover=await readCover(d);if(!closed)redraw();
+  lock(true);
+  try{art=await readAnnualArt(d);if(!closed)redraw();}
+  catch(e){notify("本地作品读取失败："+e.message);redraw();}
+  finally{lock(false);}
 }
 export async function openAnnualRecapForProfile(profile,year=defaultYear()){
   try{
