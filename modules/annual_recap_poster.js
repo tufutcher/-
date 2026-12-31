@@ -113,8 +113,8 @@ export function annualPoster(d,images={},options={}){
 // the real 1120px layout width (offsetHeight is unaffected by preview scaling).
 export function flowAnnualPanels(paper,top,bottom){
   const get=key=>paper.querySelector('[data-ar-flow="'+key+'"]');
-  const fixed=["metrics","calendar","trend"].map(get);
-  const movable=["records","xp"].map(get);
+  const fixed=["metrics","calendar"].map(get);
+  const movable=["trend","records","xp"].map(get);
   const achievementGroup=get("achievements");
   if([...fixed,...movable,achievementGroup].some(x=>!x))throw new Error("年度数据模块结构异常");
 
@@ -157,7 +157,7 @@ export function flowAnnualPanels(paper,top,bottom){
   }
   function better(a,b){
     if(!b)return true;
-    // Tie breaks keep the original order and prioritize records, then XP.
+    // Tie breaks preserve the natural order within each panel.
     return a.height<b.height||(a.height===b.height&&(a.difference<b.difference||
       (a.difference===b.difference&&(a.k<b.k||(a.k===b.k&&a.mask<b.mask)))));
   }
