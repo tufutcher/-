@@ -89,9 +89,18 @@ export function annualPoster(d,images={},options={}){
 export function balanceAnnualPoster(paper){
   const top=paper.querySelector(".ar-top"),bottom=paper.querySelector(".ar-bottom"),square=paper.querySelector(".ar-square");
   if(!top||!bottom||!square)throw new Error("年度海报结构异常");
+  const name=square.querySelector(".ar-person-info h1");
+  if(name){
+    name.style.fontSize="";
+    // Keep very long member nicknames from pushing the artwork/footer out of the square.
+    for(let size=78;size>=20;size-=2){
+      name.style.fontSize=size+"px";
+      if(name.scrollHeight<=name.clientHeight&&name.scrollWidth<=name.clientWidth)break;
+    }
+  }
   top.style.height="auto";bottom.style.height="auto";
   // An even integer height also preserves the center when exporting at 0.5x.
-  const height=Math.ceil(Math.max(top.offsetHeight,bottom.offsetHeight)/2)*2;
+  const height=Math.ceil(Math.max(top.offsetHeight,bottom.offsetHeight,top.scrollHeight||0,bottom.scrollHeight||0)/2)*2;
   top.style.height=height+"px";bottom.style.height=height+"px";
   return {sideHeight:height,width:ANNUAL_WIDTH,height:ANNUAL_WIDTH+2*height};
 }

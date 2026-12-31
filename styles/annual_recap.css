@@ -147,3 +147,8 @@
 .ar-preview-scroll.ar-square-preview .ar-paper .ar-panel{visibility:hidden}
 .ar-preview-scroll.ar-square-preview .ar-paper-wrap{overflow:hidden}
 .ar-preview-scroll.ar-square-preview .ar-art-frame[data-ar-art]{cursor:default}
+
+.ar-paper-wrap{overflow:hidden}
+.ar-square .ar-person-info{height:150px;min-height:150px}
+.ar-square .ar-person-info h1{max-height:108px;overflow:hidden}
+.ar-square .ar-person-info p{flex:none}

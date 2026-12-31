@@ -63,7 +63,10 @@ export async function renderAnnualPng(d){
     const layout=balanceAnnualPoster(paper);
     paper.querySelectorAll(".ar-art-frame img").forEach(fitAnnualArtwork);
     const {height}=layout;
-    if(paper.offsetHeight!==height||paper.querySelector(".ar-square").offsetHeight!==ANNUAL_WIDTH)throw new Error("年度海报中心尺寸异常");
+    const square=paper.querySelector(".ar-square"),top=paper.querySelector(".ar-top"),bottom=paper.querySelector(".ar-bottom");
+    if(paper.offsetHeight!==height||square.offsetHeight!==ANNUAL_WIDTH||square.offsetWidth!==ANNUAL_WIDTH||
+      top.offsetHeight!==bottom.offsetHeight||Math.abs(square.getBoundingClientRect().top-paper.getBoundingClientRect().top-layout.sideHeight)>.5)
+      throw new Error("年度海报中心尺寸异常");
     // Use an integer or half-integer scale so the exported square is also exact.
     const limit=Math.min(2,16000/height,Math.sqrt(40000000/(ANNUAL_WIDTH*height)));
     const scale=limit>=2?2:limit>=1?1:limit>=.5?.5:0;
