@@ -182,7 +182,7 @@ async function openPreview(d,{yearChange=null,yearOptionsHtml="",onArtChange=nul
   modal.id="annual-recap-preview";modal.className="ar-overlay ar-preview-overlay";
   modal.innerHTML='<div class="ar-dialog ar-preview-dialog"><div class="ar-toolbar"><h2>年度回顾 · '+escAnnual(d.name)+'</h2>'+
     '<div class="ar-tools">'+(yearChange?'<select id="ar-preview-year" aria-label="回顾年份">'+yearOptionsHtml+'</select>':"")+
-    '<button type="button" id="ar-view-square" aria-pressed="false">QQ 方形预览</button>'+
+    '<button type="button" id="ar-view-square" aria-pressed="false">QQ 方形预览</button><button type="button" id="ar-preview-refresh">刷新作品</button>'+
     '<button type="button" data-ar-upload="first">上传首次作品</button><button type="button" data-ar-remove="first" hidden>移除首次</button>'+
     '<button type="button" data-ar-upload="last">上传末次作品</button><button type="button" data-ar-remove="last" hidden>移除末次</button>'+
     '<input type="file" id="ar-art-file" accept="image/*" hidden><button type="button" id="ar-export-one" class="ar-primary">导出 PNG</button><button type="button" id="ar-preview-close">关闭</button></div></div>'+
@@ -239,6 +239,12 @@ async function openPreview(d,{yearChange=null,yearOptionsHtml="",onArtChange=nul
   modal.querySelector("#ar-preview-close").onclick=close;
   modal.onclick=e=>{if(e.target===modal)close();};
   modal.querySelector("#ar-view-square").onclick=()=>{squareMode=!squareMode;redraw();};
+  modal.querySelector("#ar-preview-refresh").onclick=async()=>{
+    if(busy)return;lock(true);
+    try{art=await readAnnualArt(d);artReadable=true;onArtChange?.(d);redraw();}
+    catch(e){notify("作品读取失败："+e.message);}
+    finally{lock(false);}
+  };
   modal.querySelectorAll("[data-ar-upload]").forEach(b=>b.onclick=()=>choose(b.dataset.arUpload));
   scroll.addEventListener("click",e=>{const hit=e.target.closest("[data-ar-art]");if(hit)choose(hit.dataset.arArt);});
   scroll.addEventListener("keydown",e=>{const hit=e.target.closest("[data-ar-art]");if(hit&&(e.key==="Enter"||e.key===" ")){e.preventDefault();choose(hit.dataset.arArt);}});
@@ -383,7 +389,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
       await saveAnnualArtFile(dataFor(member),target.side,file,target.expectedRevision);
       dropArt(member.key);
       status("「"+member.name+"」"+(target.side==="first"?"首次":"末次")+"作品已同步至云端，可在其他管理员设备导出。");
-    }catch(e){status("作品保存失败："+e.message,true);}
+    }catch(e){dropArt(member.key);status("作品保存失败："+e.message,true);}
     finally{lock(false);}
   };
   async function clearListArt(member,side){
@@ -393,7 +399,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
     if(!window.confirm("移除「"+member.name+"」的"+label+"？仅移除年报配图，不影响打卡墙。"))return;
     lock(true);
     try{await removeAnnualArt(dataFor(member),side,entry.art.versions?.[side]||null);dropArt(member.key);status("「"+member.name+"」"+label+"已移除。");}
-    catch(e){status("移除失败："+e.message,true);}
+    catch(e){dropArt(member.key);status("移除失败："+e.message,true);}
     finally{lock(false);}
   }
   let rules={...DEFAULT_ANNUAL_ELIGIBILITY},ruleStorage=null;
@@ -518,8 +524,8 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
   function controls(){
     const ready=Boolean(source?.schemaReady);
     $("ar-save").disabled=busy||!ready||(!changed.size&&!startDirty);
-    $("ar-export").disabled=busy||selected.size===0;
-    $("ar-retry").hidden=failed.length===0;$("ar-retry").disabled=busy||failed.length===0;
+    $("ar-export").disabled=busy||!cloudReady||selected.size===0;
+    $("ar-retry").hidden=failed.length===0;$("ar-retry").disabled=busy||!cloudReady||failed.length===0;
     $("ar-exception-days").disabled=busy||!rules.exceptionEnabled;
     $("ar-select-qualified").disabled=busy||!source;
     $("ar-sync-local-art").disabled=busy||!cloudReady||!source;

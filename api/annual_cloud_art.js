@@ -58,5 +58,5 @@ export async function writeCloudArt(sb,d,side,item,{onlyMissing=false,expectedRe
   }
   if(!response.data?.row)throw new Error("保存结果未确认，请刷新作品核对");
   const warning=await removeUnreferenced(storage,response.data.previous_path);
-  return {item:item?{...item,cloud:true,revision:response.data.row.revision}:null,warning};
+  return {item:item?{...item,cloud:true,revision:response.data.row.revision}:null,revision:response.data.row.revision,warning};
 }
