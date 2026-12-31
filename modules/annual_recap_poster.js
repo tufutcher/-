@@ -19,9 +19,26 @@ function trend(d){
     '<div class="ar-trend-item"><div class="ar-trend-value">'+(m.eligible?m.draw:"—")+'</div><div class="ar-trend-track">'+
     '<div class="ar-trend-bar'+(d.peak.includes(m.month)?" peak":"")+'" style="height:'+m.draw/31*100+'%"></div></div><span>'+m.month+'月</span></div>').join("")+'</div>';
 }
+// Shared inline vector shapes: render identically in the wall and PNG export.
+const medalPaths={
+  shield:"M50 5 L90 19 L87 57 Q83 78 50 95 Q17 78 13 57 L10 19 Z",
+  diamond:"M50 4 L96 50 L50 96 L4 50 Z",
+  star:"M50 4 L64 21 L86 17 L83 40 L96 50 L83 65 L86 85 L64 81 L50 96 L36 81 L14 85 L17 65 L4 50 L17 40 L14 17 L36 21 Z",
+  crown:"M8 25 L29 40 L50 8 L71 40 L92 25 L83 82 L17 82 Z",
+  ticket:"M12 10 H88 V33 Q73 50 88 67 V90 H12 V67 Q27 50 12 33 Z"
+};
+export function annualMedalMarkup(a){
+  const color=/^#[0-9a-f]{6}$/i.test(a.color||"")?a.color:"#65707c";
+  const path=medalPaths[a.shape],v=String(a.value);
+  const shape=path?'<path d="'+path+'" fill="'+color+'" fill-opacity=".09" stroke="'+color+'" stroke-width="2.5"/><path d="'+path+'" transform="translate(50 50) scale(.79) translate(-50 -50)" stroke="'+color+'" stroke-opacity=".65" stroke-width="1.25" fill="none"/>':
+    '<circle cx="50" cy="50" r="44" fill="'+color+'" fill-opacity=".07" stroke="'+color+'" stroke-width="2.5"/><circle cx="50" cy="50" r="36" stroke="'+color+'" stroke-opacity=".65" stroke-width="1.3" fill="none"/>';
+  const size=v.length>=5?19:v.length>=4?23:v.length>=3?27:34;
+  return '<svg class="ar-medal-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="72" height="72" aria-hidden="true">'+shape+
+    '<text x="50" y="'+(a.shape==="crown"?61:56)+'" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="'+size+'" fill="'+color+'">'+escAnnual(v)+'</text></svg>';
+}
 function achievements(d){
   return '<div class="ar-achievements">'+d.achievements.map(a=>
-    '<div class="ar-achievement" style="--ar-medal:'+a.color+'"><div class="ar-medal"><b>'+escAnnual(a.value)+'</b></div><strong>'+escAnnual(a.name)+'</strong><small>'+escAnnual(a.desc)+'</small></div>'
+    '<div class="ar-achievement">'+annualMedalMarkup(a)+'<strong>'+escAnnual(a.name)+'</strong><small>'+escAnnual(a.desc)+'</small></div>'
   ).join("")+'</div>';
 }
 function weeklyBadges(d){
@@ -67,7 +84,7 @@ export function annualPoster(d,images={},options={}){
     '</div><div class="ar-panel-group">'+
     '<div class="ar-section-head"><h2>全年创作足迹</h2><span>'+period+'</span></div>'+
     '<div class="ar-calendars">'+d.months.map(calendar).join("")+'</div>'+
-    '<div class="ar-legend"><span><i class="draw"></i>打卡</span><span><i class="before-join"></i>入群前</span><span><i class="before-stats"></i>统计启用前</span><span><i class="outside"></i>其他统计期外</span></div>'+
+    '<div class="ar-legend"><span><i class="draw"></i>打卡</span><span><i class="reflect"></i>反思</span><span><i class="challenge"></i>挑战</span><span><i class="before-join"></i>入群前</span><span><i class="before-stats"></i>统计启用前</span><span><i class="outside"></i>其他统计期外</span></div>'+
     '</div><div class="ar-panel-group">'+
     '<div class="ar-section-head"><h2>月度创作趋势</h2><span>每月打卡天数</span></div>'+trend(d)+
     '</div></div>'+hero+

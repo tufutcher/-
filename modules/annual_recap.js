@@ -2,6 +2,7 @@ import {loadAnnualRecapSource,saveAnnualRecapSettings} from "../api/annual_recap
 import {annualDay,buildAnnualRoster,annualMemberData,knownStatsStart} from "./annual_recap_data.js";
 import {annualPoster,ANNUAL_WIDTH,escAnnual,balanceAnnualPoster,fitAnnualArtwork} from "./annual_recap_poster.js";
 import {makeAnnualZip} from "./annual_recap_zip.js";
+import {openAnnualBadgeWall} from "./annual_badge_wall.js";
 import {loadReportUploads,saveReportUploads} from "./personal_report_uploads.js";
 
 const maxYear=()=>Number(annualDay(new Date()).slice(0,4));
@@ -210,7 +211,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
   try{await ensureCss();}catch(e){notify(e.message);return;}
   const existing=document.getElementById("annual-recap-manager");if(existing)return;
   const modal=document.createElement("div");modal.id="annual-recap-manager";modal.className="ar-overlay";
-  modal.innerHTML='<div class="ar-dialog"><div class="ar-toolbar"><h2>年度回顾管理</h2><div class="ar-tools"><button id="ar-manager-close" type="button">关闭</button></div></div>'+
+  modal.innerHTML='<div class="ar-dialog"><div class="ar-toolbar"><h2>年度回顾管理</h2><div class="ar-tools"><button id="ar-badge-wall" type="button">年度徽章墙</button><button id="ar-manager-close" type="button">关闭</button></div></div>'+
     '<div class="ar-tools"><label>回顾年份 <select id="ar-year"></select></label><label>全群统计起点 <input id="ar-start" type="date" title="2026年默认3月30日；其他年度留空时使用最早可用记录估算"></label><button id="ar-save" class="ar-primary" type="button">保存日期设置</button></div>'+
     '<div id="ar-manager-stats" class="ar-manager-stats"></div><div class="ar-tools">'+
     '<label><input id="ar-select-all" type="checkbox"> 全选有数据成员</label><input id="ar-search" placeholder="搜索成员" aria-label="搜索成员"><label><input type="checkbox" id="ar-missing"> 仅未填入群日期</label>'+
@@ -232,6 +233,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
   modal.onclick=e=>{if(e.target===modal)close();};
   function dataFor(member){return annualMemberData(member,year,{statsStart:start||inferredStart});}
   function rows(){return roster.map(dataFor);}
+  $("ar-badge-wall").onclick=()=>{if(!source||busy)return;openAnnualBadgeWall(rows(),year,{unsaved:Boolean(changed.size||startDirty)});};
   function lock(v){busy=v;modal.querySelectorAll("button,input,select").forEach(x=>x.disabled=v);if(!v)render();}
   function controls(){
     const ready=Boolean(source?.schemaReady);

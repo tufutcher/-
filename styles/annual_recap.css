@@ -152,3 +152,5 @@
 .ar-square .ar-person-info{height:150px;min-height:150px}
 .ar-square .ar-person-info h1{max-height:108px;overflow:hidden}
 .ar-square .ar-person-info p{flex:none}
+
+.ar-medal-svg{display:block;flex:none;width:72px;height:72px;margin-bottom:3px}

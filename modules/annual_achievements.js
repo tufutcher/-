@@ -5,9 +5,21 @@ const week=d=>nextDay(d,-(new Date(d+"T00:00:00Z").getUTCDay()+6)%7);
 function hasConsecutive(values,n,step=7){
   const set=new Set(values);return values.some(v=>Array.from({length:n},(_,i)=>nextDay(v,i*step)).every(x=>set.has(x)));
 }
-export function annualAchievements(d){
+const specialShapes={
+  perfect:"crown",streak100:"crown",draw300:"crown",quarter:"crown",
+  return:"diamond",growth:"diamond",newrecord:"diamond",half:"diamond",
+  allcolors:"star",hundredbadges:"crown",paletteStreak:"shield",fireStreak:"shield",
+  anyStreak:"shield",badges20:"shield",badges30:"shield",badges40:"crown",
+  launchDay:"star",founders:"crown",pioneers:"shield",joinDay100:"diamond",decJoin:"ticket",
+  monthStart:"ticket",monthEnd:"ticket",doubleDate:"ticket",laborDay:"ticket",halloween:"ticket",christmas:"star",christmasEve:"ticket",
+  newyear:"star",lastday:"star",cohort:"shield",join365:"shield",welcome:"diamond",fourweeks:"shield",
+  palette10:"shield",fire10:"shield",star10:"shield",xp5k:"diamond"
+};
+export function annualAchievements(d,{includeLocked=false}={}){
   const a=[];
-  function add(ok,id,name,value,desc,group){if(ok)a.push({id,name,value:String(value),desc,group,color:colors[group]});}
+  function add(ok,id,name,value,desc,group){
+    if(ok||includeLocked)a.push({id,name,value:String(value),desc,group,color:colors[group],shape:specialShapes[id]||"round",...(includeLocked?{unlocked:Boolean(ok)}:{})});
+  }
   const n=d.draw.length,r=d.reflect.length,c=d.challenge.length,full=d.months.filter(m=>m.full);
   for(const [v,id,name] of [[1,"first","初露锋芒"],[7,"draw7","创作启程"],[30,"draw30","三十日刻印"],[100,"draw100","百日创作者"],[183,"draw183","半年之笔"],[300,"draw300","三百日旅程"]])
     add(n>=v,id,name,v,v===1?"年度首次打卡":"累计打卡 "+v+" 天","draw");
@@ -31,7 +43,7 @@ export function annualAchievements(d){
   add(d.end===d.year+"-12-31"&&d.peak.includes(12)&&d.maxDraw>=15,"december","压轴登场","12","12月为最活跃月份且打卡≥15天","fun");
   add(triples.some(t=>t.every(m=>m.rate>=.7)),"stable","稳定输出","70%","连续3个完整月打卡率≥70%","fun");
   add(d.drawSet.has(d.year+"-01-01"),"newyear","开年第一笔","01","1月1日打卡","fun");
-  add(d.drawSet.has(d.year+"-12-31"),"lastday","年终最后一笔","31","12月31日打卡","fun");
+  add(d.drawSet.has(d.year+"-12-31"),"lastday","跨年画家","31","12月31日完成打卡","community");
   add(d.weekdayCounts[5]+d.weekdayCounts[6]>=30,"weekend","周末画家",30,"周六、周日累计打卡30天","fun");
   add(d.weekdayCounts.slice(0,5).reduce((a,b)=>a+b,0)>=100,"weekday","工作日创作者",100,"工作日累计打卡100天","fun");
   add(d.weekdayCounts.every(v=>v>0),"seven","七日巡礼",7,"星期一至日均有打卡","fun");
@@ -58,5 +70,25 @@ export function annualAchievements(d){
   add(Object.values(d.lifetimeBadges).reduce((a,b)=>a+b,0)>=100,"hundredbadges","百枚收藏",100,"历年累计获得100枚周度徽章","collect");
   for(const [v,id,name] of [[1000,"xp1k","千点足迹"],[3000,"xp3k","三千点足迹"],[5000,"xp5k","五千点足迹"]])
     add(d.xp>=v,id,name,(v/1000)+"K","年度累计 "+v+" 经验值","collect");
+  // Historical community milestones: only the founding year can unlock these.
+  const launch="2026-03-30";
+  if(Number(d.year)===2026){
+    add(d.drawSet.has(launch),"launchDay","创世之笔","03.30","2026年3月30日完成打卡","community");
+    add(!d.estimated&&Boolean(d.joinDate)&&d.joinDate<launch,"founders","第一批同行者","Ⅰ","社群统计启用前加入","community");
+    add(d.draw.some(x=>x.date>=launch&&x.date<=nextDay(launch,6)),"pioneers","开荒者","Ⅰ","2026年统计启用首周打卡","community");
+  }
+  add(!d.estimated&&Boolean(d.joinDate)&&d.drawSet.has(nextDay(d.joinDate,99)),"joinDay100","百日之约","100","入群第100天完成打卡","community");
+  add(!d.estimated&&d.joinDate.startsWith(d.year+"-12-")&&d.draw.some(x=>x.date>=d.joinDate),"decJoin","岁末相遇","12","12月加入社群并完成打卡","community");
+  add(d.months.filter(m=>d.drawSet.has(m.start)).length>=6,"monthStart","月初启程","6","至少6个月在1日打卡","fun");
+  add(d.months.filter(m=>d.drawSet.has(m.end)).length>=6,"monthEnd","月末收笔","6","至少6个月在最后一天打卡","fun");
+  add(d.draw.some(x=>x.date.slice(5,7)===x.date.slice(8,10)),"doubleDate","双重纪念","2×","月份与日期相同的日子打卡","fun");
+  for(const [date,id,name,value,desc] of [["05-01","laborDay","劳动画家","05.01","5月1日完成打卡"],["10-31","halloween","万圣节画家","10.31","10月31日完成打卡"],["12-25","christmas","圣诞不停笔","12.25","12月25日完成打卡"],["12-24","christmasEve","平安夜画家","12.24","12月24日完成打卡"]])
+    add(d.drawSet.has(d.year+"-"+date),id,name,value,desc,"fun");
+  add(hasConsecutive([...weekly].filter(x=>x[1]===7).map(x=>x[0]),4),"paletteStreak","调色盘连击","4","连续4周获得调色盘","collect");
+  add(hasConsecutive([...weekly].filter(x=>x[1]>=5&&x[1]<=6).map(x=>x[0]),4),"fireStreak","燃烧的一个月","4","连续4周获得火焰","collect");
+  add(hasConsecutive([...weekly].filter(x=>x[1]>=3).map(x=>x[0]),8),"anyStreak","星火相传","8","连续8周获得任意周度徽章","collect");
+  const totalBadges=Object.values(d.badges).reduce((a,b)=>a+b,0);
+  for(const [v,id,name] of [[20,"badges20","收藏之路"],[30,"badges30","荣誉陈列室"],[40,"badges40","满载而归"]])
+    add(totalBadges>=v,id,name,v,"年度累计获得"+v+"枚周度徽章","collect");
   return a;
 }
