@@ -209,3 +209,21 @@
 @media(max-width:600px){.ar-wall-art .ar-medal-level{height:59px}.ar-wall-level-row{grid-template-columns:34px minmax(0,1fr) 53px;gap:5px}.ar-wall-level-art .ar-medal-svg{width:32px;height:36px}}
 
 .ar-row button.ar-purge{background:#fff4f3;color:#a52b30;border:1px solid #efcbc8;font-size:12px;padding:5px 9px;min-height:30px}.ar-row button.ar-purge:hover{background:#fbe5e3}.ar-protected{font-size:11px;color:#939ca5}
+
+/* Annual report eligibility controls; scoped to the annual manager. */
+#annual-recap-manager .ar-eligibility{margin:12px 0 8px;padding:12px 14px;border:1px solid #e2e7eb;border-radius:10px;background:#fafbfc}
+#annual-recap-manager .ar-eligibility-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:9px}
+#annual-recap-manager .ar-eligibility-head strong{font-size:15px;color:#20242c}
+#annual-recap-manager #ar-rule-save-note,#annual-recap-manager .ar-rule-hint,#annual-recap-manager .ar-selection-note{font-size:12px;color:#65707c}
+#annual-recap-manager .ar-rule-controls label{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:13px}
+#annual-recap-manager .ar-rule-controls input[type=number]{width:66px;min-width:0;text-align:center;padding:5px 4px;box-sizing:border-box;font-variant-numeric:tabular-nums}
+#annual-recap-manager .ar-rule-controls input[type=checkbox]{min-height:0;accent-color:#0CC0DF}
+#annual-recap-manager .ar-rule-join{font-size:12px;color:#65707c}
+#annual-recap-manager .ar-rule-hint{margin-top:8px;line-height:1.6}
+#annual-recap-manager .ar-eligibility-stats{grid-template-columns:repeat(5,minmax(0,1fr))}
+#annual-recap-manager .ar-qualified-stat strong{color:#00849a}
+#annual-recap-manager .ar-qualification{font-size:11px;color:#737d88}
+#annual-recap-manager .ar-qualification.is-qualified{color:#00849a;font-weight:700}
+#annual-recap-manager .ar-selection-note{margin-top:8px}
+#annual-recap-manager .ar-table{min-width:990px}
+@media(max-width:700px){#annual-recap-manager .ar-eligibility-stats{grid-template-columns:repeat(3,minmax(0,1fr))}#annual-recap-manager .ar-eligibility{padding:9px}}

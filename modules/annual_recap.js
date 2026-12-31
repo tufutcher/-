@@ -5,6 +5,47 @@ import {makeAnnualZip} from "./annual_recap_zip.js";
 import {openAnnualBadgeWall} from "./annual_badge_wall.js";
 import {loadReportUploads,saveReportUploads} from "./personal_report_uploads.js";
 
+// Export eligibility is a management preference, never a change to participation statistics.
+export const DEFAULT_ANNUAL_ELIGIBILITY=Object.freeze({days:10,months:2,exceptionDays:20,exceptionEnabled:true});
+export function normalizeAnnualEligibility(value={}){
+  const int=(v,fallback,max)=>v===null||v===undefined||v===""||!Number.isInteger(Number(v))?fallback:Math.min(max,Math.max(1,Number(v)));
+  return {
+    days:int(value.days,10,366),
+    months:int(value.months,2,12),
+    exceptionDays:int(value.exceptionDays,20,366),
+    exceptionEnabled:typeof value.exceptionEnabled==="boolean"?value.exceptionEnabled:true
+  };
+}
+export function annualEligibility(d,rules=DEFAULT_ANNUAL_ELIGIBILITY){
+  const days=d.draw.length,months=d.months.filter(m=>m.draw>0).length;
+  const normal=d.hasData&&days>=rules.days&&months>=rules.months;
+  const exception=d.hasData&&rules.exceptionEnabled&&days>=rules.exceptionDays;
+  return {days,months,qualified:Boolean(normal||exception),reason:normal?"normal":exception?"exception":d.hasData?"below":"empty"};
+}
+function eligibilityStorageKey(year,userId){return "annual-recap:eligibility:v1:"+String(userId||"admin")+":"+year;}
+export function loadAnnualEligibility(year,userId,storage){
+  try{return normalizeAnnualEligibility(JSON.parse(storage.getItem(eligibilityStorageKey(year,userId))||"{}")||{});}
+  catch{return {...DEFAULT_ANNUAL_ELIGIBILITY};}
+}
+export function saveAnnualEligibility(year,userId,rules,storage){
+  try{storage.setItem(eligibilityStorageKey(year,userId),JSON.stringify(normalizeAnnualEligibility(rules)));return true;}
+  catch{return false;}
+}
+export function eligibleAnnualRows(rows,rules){
+  return rows.filter(d=>annualEligibility(d,rules).qualified);
+}
+export function filterAnnualRows(rows,rules,{query="",missing=false,qualification="all"}={}){
+  return rows.filter(d=>{
+    const e=annualEligibility(d,rules);
+    return d.name.toLowerCase().includes(query.toLowerCase())&&(!missing||!d.joinDate)&&(
+      qualification==="all"||
+      qualification==="qualified"&&e.qualified||
+      qualification==="below"&&d.hasData&&!e.qualified||
+      qualification==="empty"&&!d.hasData
+    );
+  });
+}
+
 const maxYear=()=>Number(annualDay(new Date()).slice(0,4));
 const defaultYear=()=>Math.min(2026,maxYear());
 const artKey=(d,side)=>"annual-recap:"+d.key+":"+d.year+":art:"+side;
@@ -215,16 +256,45 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
   const modal=document.createElement("div");modal.id="annual-recap-manager";modal.className="ar-overlay";
   modal.innerHTML='<div class="ar-dialog"><div class="ar-toolbar"><h2>年度回顾管理</h2><div class="ar-tools"><button id="ar-badge-wall" type="button">年度徽章墙</button><button id="ar-manager-close" type="button">关闭</button></div></div>'+
     '<div class="ar-tools"><label>回顾年份 <select id="ar-year"></select></label><label>全群统计起点 <input id="ar-start" type="date" title="2026年3月30日为最早可统计日期；此前记录不计入年度统计"></label><button id="ar-save" class="ar-primary" type="button">保存日期设置</button></div>'+
-    '<div id="ar-manager-stats" class="ar-manager-stats"></div><div class="ar-tools">'+
-    '<label><input id="ar-select-all" type="checkbox"> 全选有数据成员</label><input id="ar-search" placeholder="搜索成员" aria-label="搜索成员"><label><input type="checkbox" id="ar-missing"> 仅未填入群日期</label>'+
-    '<select id="ar-sort" aria-label="排序"><option value="name">姓名排序</option><option value="draw">打卡天数</option><option value="xp">经验值</option><option value="ach">成就数量</option></select>'+
+    '<section class="ar-eligibility"><div class="ar-eligibility-head"><strong>年报资格门槛</strong><span id="ar-rule-save-note">按年份保存在当前浏览器</span></div>'+
+    '<div class="ar-tools ar-rule-controls"><label>累计打卡 ≥ <input id="ar-min-days" type="number" min="1" max="366" step="1" value="10" aria-label="最低打卡天数"> 天</label><span class="ar-rule-join">且</span>'+
+    '<label>活跃月份 ≥ <input id="ar-min-months" type="number" min="1" max="12" step="1" value="2" aria-label="最少活跃月份"> 月</label>'+
+    '<label class="ar-rule-exception"><input id="ar-exception-enabled" type="checkbox" checked> 或累计打卡 ≥ <input id="ar-exception-days" type="number" min="1" max="366" step="1" value="20" aria-label="集中创作最低打卡天数"> 天（不限月份）</label>'+
+    '<button id="ar-rule-reset" type="button">恢复默认</button></div>'+
+    '<div class="ar-rule-hint">活跃月份指至少有一天有效打卡的月份。调整门槛会重新勾选达标成员；不影响原始数据、经验值及徽章墙。未达标成员仍可手动勾选导出。</div></section>'+
+    '<div id="ar-manager-stats" class="ar-manager-stats ar-eligibility-stats"></div><div class="ar-tools">'+
+    '<label><input id="ar-select-all" type="checkbox"> 全选当前列表有数据成员</label><button id="ar-select-qualified" type="button">仅勾选达标成员</button>'+
+    '<select id="ar-qualification" aria-label="年报资格筛选"><option value="all">全部成员</option><option value="qualified">符合资格</option><option value="below">未达门槛</option><option value="empty">无年度数据</option></select>'+
+    '<input id="ar-search" placeholder="搜索成员" aria-label="搜索成员"><label><input type="checkbox" id="ar-missing"> 仅未填入群日期</label>'+
+    '<select id="ar-sort" aria-label="排序"><option value="name">姓名排序</option><option value="draw">打卡天数</option><option value="months">活跃月份</option><option value="xp">经验值</option><option value="ach">成就数量</option></select>'+
     '<button id="ar-export" type="button" class="ar-primary">批量导出 ZIP</button><button id="ar-retry" type="button" hidden>重试失败成员</button></div>'+
+    '<div id="ar-selection-note" class="ar-selection-note" aria-live="polite"></div>'+
     '<progress class="ar-progress" id="ar-progress" value="0" max="1" hidden></progress><div class="ar-status" id="ar-status" role="status">正在读取历年记录…</div>'+
-    '<div class="ar-table-wrap"><table class="ar-table"><thead><tr><th>选择</th><th>成员 / 点击预览</th><th>入群日期</th><th>打卡</th><th>反思</th><th>挑战</th><th>经验值</th><th>成就</th><th>操作</th></tr></thead><tbody id="ar-rows"></tbody></table></div></div>';
+    '<div class="ar-table-wrap"><table class="ar-table"><thead><tr><th>选择</th><th>成员 / 点击预览</th><th>入群日期</th><th>打卡</th><th>活跃月</th><th>年报资格</th><th>反思</th><th>挑战</th><th>经验值</th><th>成就</th><th>操作</th></tr></thead><tbody id="ar-rows"></tbody></table></div></div>';
   document.body.appendChild(modal);
   const $=id=>modal.querySelector("#"+id);
   let source=null,roster=[],year=validYear(Number(initialYear))?Number(initialYear):defaultYear(),selected=new Set(),changed=new Map(),startDirty=false,busy=false,failed=[],closed=false;
   let start="",originalStart="",inferredStart="";
+  let rules={...DEFAULT_ANNUAL_ELIGIBILITY},ruleStorage=null;
+  try{ruleStorage=window.localStorage;}catch{}
+  const ruleUser=window.state?.user?.id;
+  function syncRules(){
+    $("ar-min-days").value=String(rules.days);$("ar-min-months").value=String(rules.months);
+    $("ar-exception-enabled").checked=rules.exceptionEnabled;
+    $("ar-exception-days").value=String(rules.exceptionDays);
+    $("ar-exception-days").disabled=busy||!rules.exceptionEnabled;
+  }
+  function loadRules(){
+    rules=loadAnnualEligibility(year,ruleUser,ruleStorage);
+    $("ar-rule-save-note").textContent=ruleStorage?"按年份保存在当前浏览器":"仅本次页面有效（浏览器存储不可用）";
+    syncRules();
+  }
+  function applyRules(next){
+    rules=normalizeAnnualEligibility(next);syncRules();
+    const saved=saveAnnualEligibility(year,ruleUser,rules,ruleStorage);
+    $("ar-rule-save-note").textContent=saved?"已保存到当前浏览器 · "+year+"年":"仅本次页面有效（无法保存）";
+    defaultSelection();render();
+  }
   function status(message,error=false){$("ar-status").textContent=message;$("ar-status").classList.toggle("error",error);}
   function close(){
     if(busy)return;
@@ -295,28 +365,36 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
     $("ar-save").disabled=busy||!ready||(!changed.size&&!startDirty);
     $("ar-export").disabled=busy||selected.size===0;
     $("ar-retry").hidden=failed.length===0;$("ar-retry").disabled=busy||failed.length===0;
+    $("ar-exception-days").disabled=busy||!rules.exceptionEnabled;
+    $("ar-select-qualified").disabled=busy||!source;
   }
-  function defaultSelection(){selected=new Set(rows().filter(d=>d.hasData).map(d=>d.key));failed=[];}
+  function defaultSelection(){selected=new Set(eligibleAnnualRows(rows(),rules).map(d=>d.key));failed=[];}
+  function shownRows(all){
+    return filterAnnualRows(all,rules,{query:$("ar-search").value.trim(),missing:$("ar-missing").checked,qualification:$("ar-qualification").value});
+  }
   function render(){
     if(!source||closed)return;
-    const all=rows(),eligible=all.filter(d=>d.hasData);
-    selected=new Set([...selected].filter(k=>eligible.some(d=>d.key===k)));
-    $("ar-select-all").checked=eligible.length>0&&selected.size===eligible.length;
-    $("ar-select-all").indeterminate=selected.size>0&&selected.size<eligible.length;
-    $("ar-manager-stats").innerHTML='<div>成员档案<strong>'+all.length+'</strong></div><div>有数据成员<strong>'+eligible.length+'</strong></div><div>未填入群日期<strong>'+all.filter(d=>!d.joinDate).length+'</strong></div>';
+    const all=rows(),available=all.filter(d=>d.hasData),qualified=eligibleAnnualRows(all,rules),qualifiedKeys=new Set(qualified.map(d=>d.key));
+    const availableKeys=new Set(available.map(d=>d.key));selected=new Set([...selected].filter(k=>availableKeys.has(k)));
+    const shown=shownRows(all),visible=shown.filter(d=>d.hasData),visibleSelected=visible.filter(d=>selected.has(d.key)).length;
+    const hiddenSelected=selected.size-visibleSelected,manualCount=[...selected].filter(k=>!qualifiedKeys.has(k)).length;
+    $("ar-select-all").checked=visible.length>0&&visibleSelected===visible.length;
+    $("ar-select-all").indeterminate=visibleSelected>0&&visibleSelected<visible.length;
+    $("ar-select-all").disabled=busy||!visible.length;
+    $("ar-manager-stats").innerHTML='<div>成员档案<strong>'+all.length+'</strong></div><div>有数据成员<strong>'+available.length+'</strong></div><div class="ar-qualified-stat">符合资格<strong>'+qualified.length+'</strong></div><div>未达门槛<strong>'+(available.length-qualified.length)+'</strong></div><div>未填入群日期<strong>'+all.filter(d=>!d.joinDate).length+'</strong></div>';
     $("ar-export").textContent="批量导出 ZIP（"+selected.size+"人）";
-    const q=$("ar-search").value.trim().toLowerCase(),sort=$("ar-sort").value;
-    const shown=all.filter(d=>d.name.toLowerCase().includes(q)&&(!$("ar-missing").checked||!d.joinDate));
-    const sorters={draw:d=>d.draw.length,xp:d=>d.xp,ach:d=>d.achievements.length};
+    $("ar-selection-note").textContent="当前显示 "+shown.length+" 人 · 已选 "+selected.size+" 人"+(manualCount?"（含 "+manualCount+" 名手动豁免）":"")+(hiddenSelected?" · 其中 "+hiddenSelected+" 人不在当前筛选结果中，仍会导出":"");
+    const sort=$("ar-sort").value;
+    const sorters={draw:d=>d.draw.length,months:d=>annualEligibility(d,rules).months,xp:d=>d.xp,ach:d=>d.achievements.length};
     shown.sort((a,b)=>(sorters[sort]?sorters[sort](b)-sorters[sort](a):0)||a.name.localeCompare(b.name,"zh-CN")||a.key.localeCompare(b.key));
-    $("ar-rows").innerHTML=shown.map(d=>'<tr class="ar-row" data-key="'+escAnnual(d.key)+'">'+
+    $("ar-rows").innerHTML=shown.map(d=>{const e=annualEligibility(d,rules);return '<tr class="ar-row" data-key="'+escAnnual(d.key)+'">'+
       '<td><input type="checkbox" data-check '+(selected.has(d.key)?"checked ":"")+(d.hasData?"":"disabled ")+'aria-label="选择 '+escAnnual(d.name)+'"></td>'+
       '<td><button class="ar-name" type="button" data-preview title="预览 '+escAnnual(d.name)+'">'+escAnnual(d.name)+'</button></td>'+
       '<td><input type="date" data-join aria-label="'+escAnnual(d.name)+'入群日期" max="'+annualDay(new Date())+'" value="'+escAnnual(d.joinDate)+'" '+(d.targetId?"":"disabled")+'>'+
       (d.joinConflict?'<span class="ar-warn" title="入群日期晚于统计期内的实际记录，仍保留这些记录">日期冲突</span>':!d.joinDate&&d.firstInYear?'<span class="ar-warn" title="按最早可用记录估算">估算</span>':"")+'</td>'+
-      '<td>'+d.draw.length+'</td><td>'+d.reflect.length+'</td><td>'+d.challenge.length+'</td><td>'+d.xp+'</td><td>'+d.achievements.length+'</td>'+
-      '<td>'+(protectedMember(d)?'<span class="ar-protected">受保护</span>':'<button type="button" class="ar-purge" data-purge title="永久清理该成员所有年份的网站记录">清理痕迹</button>')+'</td></tr>').join("")||
-      '<tr><td colspan="9">没有符合筛选条件的成员。</td></tr>';
+      '<td>'+d.draw.length+'</td><td>'+e.months+'</td><td><span class="ar-qualification '+(e.qualified?'is-qualified':'')+'">'+(e.reason==="normal"?"达标":e.reason==="exception"?"集中创作":e.reason==="empty"?"无数据":selected.has(d.key)?"手动豁免":"未达标")+'</span></td><td>'+d.reflect.length+'</td><td>'+d.challenge.length+'</td><td>'+d.xp+'</td><td>'+d.achievements.length+'</td>'+
+      '<td>'+(protectedMember(d)?'<span class="ar-protected">受保护</span>':'<button type="button" class="ar-purge" data-purge title="永久清理该成员所有年份的网站记录">清理痕迹</button>')+'</td></tr>';}).join("")||
+      '<tr><td colspan="11">没有符合筛选条件的成员。</td></tr>';
     controls();
   }
   function showReady(){
@@ -326,16 +404,26 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
   }
   $("ar-year").onchange=()=>{
     if(startDirty&&!window.confirm("本年度统计起点尚未保存，是否放弃该修改并切换年份？")){$("ar-year").value=String(year);return;}
-    year=Number($("ar-year").value);start=originalStart=statStart(source,year);inferredStart=inferredStatsStart(roster,year);startDirty=false;
+    year=Number($("ar-year").value);start=originalStart=statStart(source,year);inferredStart=inferredStatsStart(roster,year);startDirty=false;loadRules();
     $("ar-start").min=knownStatsStart(year)||year+"-01-01";$("ar-start").max=year===maxYear()?annualDay(new Date()):year+"-12-31";$("ar-start").value=start;defaultSelection();render();showReady();
   };
   $("ar-start").onchange=()=>{
     const v=$("ar-start").value||knownStatsStart(year);
     $("ar-start").value=v;
     if(v&&(v.slice(0,4)!==String(year)||v<(knownStatsStart(year)||year+"-01-01")||v>annualDay(new Date()))){$("ar-start").value=start;status("统计起点必须在选定年度、不能早于社群启用日或晚于今天。",true);return;}
-    start=v;startDirty=start!==originalStart;render();showReady();
+    start=v;startDirty=start!==originalStart;defaultSelection();render();showReady();
   };
-  $("ar-select-all").onchange=e=>{selected=e.target.checked?new Set(rows().filter(d=>d.hasData).map(d=>d.key)):new Set();render();};
+  $("ar-select-all").onchange=e=>{
+    for(const d of shownRows(rows()).filter(d=>d.hasData)){if(e.target.checked)selected.add(d.key);else selected.delete(d.key);}
+    render();
+  };
+  $("ar-select-qualified").onclick=()=>{if(!busy&&source){defaultSelection();render();}};
+  function readRules(){
+    applyRules({days:$("ar-min-days").value,months:$("ar-min-months").value,exceptionDays:$("ar-exception-days").value,exceptionEnabled:$("ar-exception-enabled").checked});
+  }
+  for(const id of ["ar-min-days","ar-min-months","ar-exception-days","ar-exception-enabled"])$(id).onchange=readRules;
+  $("ar-rule-reset").onclick=()=>applyRules(DEFAULT_ANNUAL_ELIGIBILITY);
+  $("ar-qualification").onchange=render;
   $("ar-search").oninput=render;$("ar-missing").onchange=render;$("ar-sort").onchange=render;
   $("ar-rows").onchange=e=>{
     const row=e.target.closest("[data-key]");if(!row)return;
@@ -393,7 +481,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
     roster=buildAnnualRoster(source);roster.forEach(m=>m.originalJoin=m.joinDate);
     $("ar-year").innerHTML=yearOptions(roster,year);
     start=originalStart=statStart(source,year);inferredStart=inferredStatsStart(roster,year);$("ar-start").min=knownStatsStart(year)||year+"-01-01";$("ar-start").max=year===maxYear()?annualDay(new Date()):year+"-12-31";$("ar-start").value=start;
-    defaultSelection();showReady();
+    loadRules();defaultSelection();showReady();
   }catch(e){status("读取数据失败，未生成报告："+e.message,true);}
   finally{lock(false);if(!source)modal.querySelectorAll("button,input,select").forEach(el=>{if(el.id!=="ar-manager-close")el.disabled=true;});}
 }
