@@ -89,6 +89,21 @@ async function waitImage(img){
     if(img.complete)finish(img.naturalWidth>0);
   });
 }
+// Both the list and the poster editor use the identical storage keys and validation.
+export async function saveAnnualArtFile(d,side,file){
+  if(!ART_SIDES.includes(side))throw new Error("未知作品位置");
+  if(!file||!file.type.startsWith("image/")||file.size>20*1024*1024)throw new Error("请选择不超过20MB的图片");
+  const url=URL.createObjectURL(file),img=new Image();
+  try{img.src=url;if(!await waitImage(img))throw new Error("无法读取该图片");}
+  finally{URL.revokeObjectURL(url);}
+  const item={id:"annual-"+side+"-"+Date.now(),name:file.name,blob:file};
+  await saveReportUploads(artKey(d,side),[item]);
+  return item;
+}
+export async function removeAnnualArt(d,side){
+  if(!ART_SIDES.includes(side))throw new Error("未知作品位置");
+  await saveReportUploads(artKey(d,side),[]);
+}
 export async function renderAnnualPng(d){
   await ensureCss();
   if(typeof window.html2canvas!=="function")throw new Error("图片导出组件未加载，请刷新重试");
@@ -137,7 +152,7 @@ function yearOptions(roster,chosen){
   for(const m of roster)for(const date of m.days.keys()){const y=Number(date.slice(0,4));if(validYear(y)&&y<low)low=y;}
   return Array.from({length:maxYear()-low+1},(_,i)=>maxYear()-i).map(y=>'<option value="'+y+'"'+(y===chosen?' selected':'')+'>'+y+' 年</option>').join("");
 }
-async function openPreview(d,{yearChange=null,yearOptionsHtml=""}={}){
+async function openPreview(d,{yearChange=null,yearOptionsHtml="",onArtChange=null}={}){
   await ensureCss();
   const old=document.getElementById("annual-recap-preview");
   if(old){if(old.__close)old.__close();if(old.isConnected)return;}
@@ -215,19 +230,14 @@ async function openPreview(d,{yearChange=null,yearOptionsHtml=""}={}){
   };
   input.onchange=async()=>{
     const file=input.files?.[0],side=pendingSide;input.value="";if(!file)return;
-    if(!file.type.startsWith("image/")||file.size>20*1024*1024){notify("请选择不超过20MB的图片");return;}
     lock(true);
     try{
-      const testUrl=URL.createObjectURL(file),testImg=new Image();testImg.src=testUrl;
-      let ok;try{ok=await waitImage(testImg);}finally{URL.revokeObjectURL(testUrl);}
-      if(!ok)throw new Error("无法读取该图片");
-      const item={id:"annual-"+side+"-"+Date.now(),name:file.name,blob:file};
-      await saveReportUploads(artKey(d,side),[item]);art[side]=item;redraw();
+      art[side]=await saveAnnualArtFile(d,side,file);onArtChange?.(d);redraw();
     }catch(e){notify("作品保存失败："+e.message);}finally{lock(false);}
   };
   modal.querySelectorAll("[data-ar-remove]").forEach(b=>b.onclick=async()=>{
     const side=b.dataset.arRemove;
-    lock(true);try{await saveReportUploads(artKey(d,side),[]);art[side]=null;redraw();}catch(e){notify(e.message);}finally{lock(false);}
+    lock(true);try{await removeAnnualArt(d,side);art[side]=null;onArtChange?.(d);redraw();}catch(e){notify(e.message);}finally{lock(false);}
   });
   modal.querySelector("#ar-export-one").onclick=async()=>{
     lock(true);try{download(await renderAnnualPng(d),filename(d));}catch(e){notify("导出失败："+e.message);}finally{lock(false);}
@@ -261,7 +271,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
     '<label>活跃月份 ≥ <input id="ar-min-months" type="number" min="1" max="12" step="1" value="2" aria-label="最少活跃月份"> 月</label>'+
     '<label class="ar-rule-exception"><input id="ar-exception-enabled" type="checkbox" checked> 或累计打卡 ≥ <input id="ar-exception-days" type="number" min="1" max="366" step="1" value="20" aria-label="集中创作最低打卡天数"> 天（不限月份）</label>'+
     '<button id="ar-rule-reset" type="button">恢复默认</button></div>'+
-    '<div class="ar-rule-hint">活跃月份指至少有一天有效打卡的月份。调整门槛会重新勾选达标成员；不影响原始数据、经验值及徽章墙。未达标成员仍可手动勾选导出。</div></section>'+
+    '<div class="ar-rule-hint">列表可直接上传或更换首次、末次作品，图片保存在当前浏览器。活跃月份指至少有一天有效打卡的月份。调整门槛会重新勾选达标成员；不影响原始数据、经验值及徽章墙。未达标成员仍可手动勾选导出。</div></section>'+
     '<div id="ar-manager-stats" class="ar-manager-stats ar-eligibility-stats"></div><div class="ar-tools">'+
     '<label><input id="ar-select-all" type="checkbox"> 全选当前列表有数据成员</label><button id="ar-select-qualified" type="button">仅勾选达标成员</button>'+
     '<select id="ar-qualification" aria-label="年报资格筛选"><option value="all">全部成员</option><option value="qualified">符合资格</option><option value="below">未达门槛</option><option value="empty">无年度数据</option></select>'+
@@ -270,11 +280,95 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
     '<button id="ar-export" type="button" class="ar-primary">批量导出 ZIP</button><button id="ar-retry" type="button" hidden>重试失败成员</button></div>'+
     '<div id="ar-selection-note" class="ar-selection-note" aria-live="polite"></div>'+
     '<progress class="ar-progress" id="ar-progress" value="0" max="1" hidden></progress><div class="ar-status" id="ar-status" role="status">正在读取历年记录…</div>'+
-    '<div class="ar-table-wrap"><table class="ar-table"><thead><tr><th>选择</th><th>成员 / 点击预览</th><th>入群日期</th><th>打卡</th><th>活跃月</th><th>年报资格</th><th>反思</th><th>挑战</th><th>经验值</th><th>成就</th><th>操作</th></tr></thead><tbody id="ar-rows"></tbody></table></div></div>';
+    '<div class="ar-table-wrap"><table class="ar-table"><thead><tr><th>选择</th><th>成员 / 点击预览</th><th>入群日期</th><th>打卡</th><th>活跃月</th><th>年报资格</th><th>反思</th><th>挑战</th><th>经验值</th><th>成就</th><th>首次作品</th><th>末次作品</th><th>操作</th></tr></thead><tbody id="ar-rows"></tbody></table></div><input type="file" id="ar-list-art-file" accept="image/*" hidden></div>';
   document.body.appendChild(modal);
   const $=id=>modal.querySelector("#"+id);
   let source=null,roster=[],year=validYear(Number(initialYear))?Number(initialYear):defaultYear(),selected=new Set(),changed=new Map(),startDirty=false,busy=false,failed=[],closed=false;
   let start="",originalStart="",inferredStart="";
+  // Only the currently selected year's visible rows are hydrated, with bounded reads.
+  const artCache=new Map();
+  let artGeneration=0,pendingArt=null;
+  const artInput=$("ar-list-art-file");
+  function dropArt(key){
+    const entry=artCache.get(key);
+    if(entry)releaseArtUrls(entry.urls);
+    artCache.delete(key);
+  }
+  function clearArtCache(){
+    artGeneration++;
+    for(const key of artCache.keys())dropArt(key);
+    pendingArt=null;
+  }
+  function artCell(d,side){
+    const entry=artCache.get(d.key),item=entry?.art?.[side],url=entry?.urls?.[side];
+    const label=side==="first"?"首次作品":"末次作品";
+    const date=(side==="first"?d.draw[0]:d.draw[d.draw.length-1])?.date||"";
+    const title=d.name+" · "+label+(date?" · "+date:"")+(item?" · "+item.name:"");
+    const state=entry?.error?"读取失败":entry?.art?"＋ 上传":"读取中…";
+    return '<div class="ar-list-art-slot"><button type="button" class="ar-list-art-pick'+(url?' has-art':'')+'" data-list-art="'+side+'" title="'+escAnnual(title+(url?" · 点击更换":" · 点击上传"))+'" aria-label="'+escAnnual(title+(url?" 更换":" 上传"))+'" '+(busy?"disabled":"")+'>'+
+      (url?'<img src="'+escAnnual(url)+'" alt="'+escAnnual(label)+'"><span class="ar-list-art-replace">更换</span>':'<span>'+state+'</span>')+'</button>'+
+      (url?'<button class="ar-list-art-remove" type="button" data-list-remove="'+side+'" title="移除'+label+'" aria-label="'+escAnnual(d.name+" 移除"+label)+'" '+(busy?"disabled":"")+'>×</button>':"")+'</div>'+
+      (date?'<span class="ar-list-art-date">'+escAnnual(date.slice(5))+'</span>':"");
+  }
+  async function getListArt(d){
+    let entry=artCache.get(d.key);
+    if(entry)return entry.promise;
+    entry={art:null,urls:{},error:null,promise:null};
+    artCache.set(d.key,entry);
+    entry.promise=(async()=>{
+      try{
+        const art=await readAnnualArt(d);
+        if(closed||d.year!==year||artCache.get(d.key)!==entry)return null;
+        entry.art=art;entry.urls=makeArtUrls(art);
+      }catch(e){entry.error=e;}
+      return entry;
+    })();
+    return entry.promise;
+  }
+  function hydrateArt(shown){
+    const generation=++artGeneration,items=[...shown];
+    const domRows=new Map([...$("ar-rows").querySelectorAll("[data-key]")].map(row=>[row.dataset.key,row]));
+    async function worker(){
+      while(items.length&&generation===artGeneration&&!closed){
+        const d=items.shift();
+        const entry=await getListArt(d);
+        if(!entry||generation!==artGeneration||closed||d.year!==year)continue;
+        const row=domRows.get(d.key);
+        if(!row?.isConnected)continue;
+        for(const side of ART_SIDES){
+          const cell=row.querySelector('[data-list-art-cell="'+side+'"]');
+          if(cell)cell.innerHTML=artCell(d,side);
+        }
+      }
+    }
+    for(let i=0;i<Math.min(4,items.length);i++)worker().catch(e=>console.error("annual artwork list",e));
+  }
+  function chooseListArt(member,side){
+    if(busy||!ART_SIDES.includes(side))return;
+    pendingArt={key:member.key,year,side};artInput.value="";artInput.click();
+  }
+  artInput.onchange=async()=>{
+    const file=artInput.files?.[0],target=pendingArt;
+    artInput.value="";pendingArt=null;
+    if(!file||!target||busy||target.year!==year||closed)return;
+    const member=roster.find(m=>m.key===target.key);if(!member)return;
+    lock(true);
+    try{
+      await saveAnnualArtFile(dataFor(member),target.side,file);
+      dropArt(member.key);
+      status("「"+member.name+"」"+(target.side==="first"?"首次":"末次")+"作品已保存，可直接批量导出。");
+    }catch(e){status("作品保存失败："+e.message,true);}
+    finally{lock(false);}
+  };
+  async function clearListArt(member,side){
+    if(busy||!ART_SIDES.includes(side))return;
+    const label=side==="first"?"首次作品":"末次作品";
+    if(!window.confirm("移除「"+member.name+"」的"+label+"？仅移除年报配图，不影响打卡墙。"))return;
+    lock(true);
+    try{await removeAnnualArt(dataFor(member),side);dropArt(member.key);status("「"+member.name+"」"+label+"已移除。");}
+    catch(e){status("移除失败："+e.message,true);}
+    finally{lock(false);}
+  }
   let rules={...DEFAULT_ANNUAL_ELIGIBILITY},ruleStorage=null;
   try{ruleStorage=window.localStorage;}catch{}
   const ruleUser=window.state?.user?.id;
@@ -299,7 +393,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
   function close(){
     if(busy)return;
     if((changed.size||startDirty)&&!window.confirm("日期设置尚未保存，确定关闭？"))return;
-    closed=true;modal.remove();
+    closed=true;clearArtCache();modal.remove();
   }
   $("ar-manager-close").onclick=close;
   modal.onclick=e=>{if(e.target===modal)close();};
@@ -337,7 +431,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
       // Immediately remove confirmed DB deletions even if the next network read fails.
       source={...source,members:source.members.filter(x=>!members.has(x.id)),profiles:source.profiles.filter(x=>!profiles.has(x.id)),checkins:source.checkins.filter(x=>!checkins.has(x.id)),items:source.items.filter(x=>!items.has(x.id))};
       roster=buildAnnualRoster(source);roster.forEach(m=>m.originalJoin=m.joinDate);
-      selected.delete(member.key);failed=failed.filter(k=>k!==member.key);
+      selected.delete(member.key);failed=failed.filter(k=>k!==member.key);dropArt(member.key);
       inferredStart=inferredStatsStart(roster,year);
       const app=window.state;
       if(window.setState&&app){
@@ -393,9 +487,10 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
       '<td><input type="date" data-join aria-label="'+escAnnual(d.name)+'入群日期" max="'+annualDay(new Date())+'" value="'+escAnnual(d.joinDate)+'" '+(d.targetId?"":"disabled")+'>'+
       (d.joinConflict?'<span class="ar-warn" title="入群日期晚于统计期内的实际记录，仍保留这些记录">日期冲突</span>':!d.joinDate&&d.firstInYear?'<span class="ar-warn" title="按最早可用记录估算">估算</span>':"")+'</td>'+
       '<td>'+d.draw.length+'</td><td>'+e.months+'</td><td><span class="ar-qualification '+(e.qualified?'is-qualified':'')+'">'+(e.reason==="normal"?"达标":e.reason==="exception"?"集中创作":e.reason==="empty"?"无数据":selected.has(d.key)?"手动豁免":"未达标")+'</span></td><td>'+d.reflect.length+'</td><td>'+d.challenge.length+'</td><td>'+d.xp+'</td><td>'+d.achievements.length+'</td>'+
+      '<td class="ar-list-art-cell" data-list-art-cell="first">'+artCell(d,"first")+'</td><td class="ar-list-art-cell" data-list-art-cell="last">'+artCell(d,"last")+'</td>'+
       '<td>'+(protectedMember(d)?'<span class="ar-protected">受保护</span>':'<button type="button" class="ar-purge" data-purge title="永久清理该成员所有年份的网站记录">清理痕迹</button>')+'</td></tr>';}).join("")||
-      '<tr><td colspan="11">没有符合筛选条件的成员。</td></tr>';
-    controls();
+      '<tr><td colspan="13">没有符合筛选条件的成员。</td></tr>';
+    controls();hydrateArt(shown);
   }
   function showReady(){
     if(!source.schemaReady)status("数据库尚未升级：请先在 Supabase SQL Editor 执行 supabase-annual-recap-migration.sql。当前可以预览和导出，日期修改仅本次页面有效。",true);
@@ -404,7 +499,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
   }
   $("ar-year").onchange=()=>{
     if(startDirty&&!window.confirm("本年度统计起点尚未保存，是否放弃该修改并切换年份？")){$("ar-year").value=String(year);return;}
-    year=Number($("ar-year").value);start=originalStart=statStart(source,year);inferredStart=inferredStatsStart(roster,year);startDirty=false;loadRules();
+    clearArtCache();year=Number($("ar-year").value);start=originalStart=statStart(source,year);inferredStart=inferredStatsStart(roster,year);startDirty=false;loadRules();
     $("ar-start").min=knownStatsStart(year)||year+"-01-01";$("ar-start").max=year===maxYear()?annualDay(new Date()):year+"-12-31";$("ar-start").value=start;defaultSelection();render();showReady();
   };
   $("ar-start").onchange=()=>{
@@ -439,10 +534,12 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
     render();
   };
   $("ar-rows").onclick=e=>{
-    const b=e.target.closest("[data-preview],[data-purge]");if(!b||busy)return;
+    const b=e.target.closest("[data-preview],[data-purge],[data-list-art],[data-list-remove]");if(!b||busy)return;
     const member=roster.find(m=>m.key===b.closest("[data-key]").dataset.key);if(!member)return;
     if(b.matches("[data-purge]")){clearMember(member);return;}
-    openPreview(dataFor(member)).catch(e=>notify(e.message));
+    if(b.matches("[data-list-art]")){chooseListArt(member,b.dataset.listArt);return;}
+    if(b.matches("[data-list-remove]")){clearListArt(member,b.dataset.listRemove);return;}
+    openPreview(dataFor(member),{onArtChange:d=>{if(!closed&&d.year===year){dropArt(d.key);render();}}}).catch(e=>notify(e.message));
   };
   $("ar-save").onclick=async()=>{
     lock(true);status("正在保存日期设置…");

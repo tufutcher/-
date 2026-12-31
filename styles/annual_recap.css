@@ -227,3 +227,16 @@
 #annual-recap-manager .ar-selection-note{margin-top:8px}
 #annual-recap-manager .ar-table{min-width:990px}
 @media(max-width:700px){#annual-recap-manager .ar-eligibility-stats{grid-template-columns:repeat(3,minmax(0,1fr))}#annual-recap-manager .ar-eligibility{padding:9px}}
+
+/* Direct annual artwork uploads in the manager table only. */
+#annual-recap-manager .ar-table{min-width:1150px}
+#annual-recap-manager .ar-list-art-cell{min-width:82px;text-align:center;padding:5px 6px;vertical-align:middle}
+#annual-recap-manager .ar-list-art-slot{position:relative;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle}
+#annual-recap-manager .ar-list-art-pick{position:relative;display:flex;align-items:center;justify-content:center;width:76px;height:48px;min-height:0;padding:2px;border:1px dashed #b7c7ce;border-radius:5px;font-size:11px;color:#00849a;background:#f6fafb;overflow:hidden}
+#annual-recap-manager .ar-list-art-pick.has-art{border-style:solid;padding:0;background:#edf1f3}
+#annual-recap-manager .ar-list-art-pick img{width:100%;height:100%;object-fit:contain;display:block}
+#annual-recap-manager .ar-list-art-replace{position:absolute;inset:auto 0 0;background:#123c46c9;color:white;font-size:10px;line-height:16px;opacity:0}
+#annual-recap-manager .ar-list-art-pick:hover .ar-list-art-replace,#annual-recap-manager .ar-list-art-pick:focus-visible .ar-list-art-replace{opacity:1}
+#annual-recap-manager .ar-list-art-remove{position:absolute;top:-4px;right:-5px;display:grid;place-items:center;width:18px;height:18px;min-height:0;padding:0;border:1px solid #e4d5d3;background:white;color:#a52b30;font-size:14px;line-height:1;border-radius:50%}
+#annual-recap-manager .ar-list-art-date{display:block;color:#84909b;font-size:10px;margin-top:2px;font-variant-numeric:tabular-nums}
+@media(hover:none){#annual-recap-manager .ar-list-art-replace{opacity:1}}
