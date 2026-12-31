@@ -79,26 +79,107 @@ export function annualPoster(d,images={},options={}){
     '<div class="ar-center-footer">SEE YOU IN '+(d.year+1)+'.</div></header>';
   return '<article class="ar-paper">'+
     '<div class="ar-content ar-panel ar-top">'+
-    '<div class="ar-panel-group">'+
+    '<div class="ar-panel-group" data-ar-flow="metrics">'+
     '<div class="ar-metrics">'+metric("年度打卡",fmt(d.draw.length),"天")+metric("有效反思",fmt(d.reflect.length),"天")+metric("主题挑战",fmt(d.challenge.length),"次")+metric("累计经验值",fmt(d.xp),"XP")+'</div>'+
-    '</div><div class="ar-panel-group">'+
+    '</div><div class="ar-panel-group" data-ar-flow="calendar">'+
     '<div class="ar-section-head"><h2>全年创作足迹</h2><span>'+period+'</span></div>'+
     '<div class="ar-calendars">'+d.months.map(calendar).join("")+'</div>'+
     '<div class="ar-legend"><span><i class="draw"></i>打卡</span><span><i class="reflect"></i>反思</span><span><i class="challenge"></i>挑战</span><span><i class="before-join"></i>入群前</span><span><i class="before-stats"></i>统计启用前</span><span><i class="outside"></i>其他统计期外</span></div>'+
-    '</div><div class="ar-panel-group">'+
+    '</div><div class="ar-panel-group" data-ar-flow="trend">'+
     '<div class="ar-section-head"><h2>月度创作趋势</h2><span>每月打卡天数</span></div>'+trend(d)+
     '</div></div>'+hero+
-    '<div class="ar-content ar-panel ar-bottom"><div class="ar-panel-group">'+
+    '<div class="ar-content ar-panel ar-bottom"><div class="ar-panel-group" data-ar-flow="records">'+
     '<div class="ar-records">'+metric("年度创作高峰",escAnnual(peak),d.maxDraw?" · "+d.maxDraw+"天":"")+metric("最长连续打卡",d.longest,"天")+metric("统计期打卡率",d.periodDays?(d.rate*100).toFixed(0):"—",d.periodDays?"%":"")+metric("最常打卡",escAnnual(weekdays))+'</div>'+
+    '</div><div class="ar-panel-group" data-ar-flow="xp">'+
     '<div class="ar-xp"><div class="ar-section-head"><h2>经验值构成</h2><span>'+fmt(d.xp)+' XP</span></div><div class="ar-xp-track">'+parts.map(([n,v,c])=>'<i style="width:'+(d.xp?v/d.xp*100:0)+'%;background:'+c+'"></i>').join("")+'</div>'+
     '<div class="ar-xp-legend">'+parts.map(([n,v,c])=>'<span><i style="background:'+c+'"></i>'+n+' <b>'+fmt(v)+'</b></span>').join("")+'</div></div>'+
-    '</div><div class="ar-panel-group">'+
+    '</div><div class="ar-panel-group" data-ar-flow="badges">'+
     '<div class="ar-section-head"><h2>年度徽章收藏</h2><span>按自然周去重</span></div>'+weeklyBadges(d)+
-    '</div><div class="ar-panel-group">'+
+    '</div><div class="ar-panel-group" data-ar-flow="achievements">'+
     '<div class="ar-section-head"><h2>年度成就图鉴</h2><span>已解锁 '+d.achievements.length+' 项</span></div>'+
     (d.achievements.length?achievements(d):'<p class="ar-no-ach">本年度暂无已解锁成就</p>')+
     (note?'<p class="ar-footnote">'+note+'</p>':"")+
     '</div></div></article>';
+}
+
+// Balance whole blocks first; only split the achievement grid at a six-card row
+// boundary if it materially shortens the poster. Every measurement is made at
+// the real 1120px layout width (offsetHeight is unaffected by preview scaling).
+export function flowAnnualPanels(paper,top,bottom){
+  const get=key=>paper.querySelector('[data-ar-flow="'+key+'"]');
+  const fixed=["metrics","calendar","trend"].map(get);
+  const movable=["records","xp","badges"].map(get);
+  const achievementGroup=get("achievements");
+  if([...fixed,...movable,achievementGroup].some(x=>!x))throw new Error("年度数据模块结构异常");
+
+  const lowerGrid=achievementGroup.querySelector(".ar-achievements");
+  // On remeasurement (e.g. fonts ready), preserve the original ordering:
+  // the preceding fragment is always before the lower fragment in the DOM.
+  const cards=[...paper.querySelectorAll(".ar-achievement")];
+  const total=cards.length;
+  const doc=paper.ownerDocument;
+  const upperGroup=paper.querySelector("[data-ar-flow-fragment]")||doc.createElement("div");
+  upperGroup.className="ar-panel-group";
+  upperGroup.setAttribute("data-ar-flow-fragment","achievements");
+  if(!upperGroup.querySelector(".ar-achievements")){
+    upperGroup.innerHTML='<div class="ar-section-head"><h2>年度成就图鉴</h2><span></span></div><div class="ar-achievements"></div>';
+  }
+  const upperGrid=upperGroup.querySelector(".ar-achievements");
+  const upperCount=upperGroup.querySelector(".ar-section-head span");
+  const lowerTitle=achievementGroup.querySelector(".ar-section-head h2");
+  const lowerCount=achievementGroup.querySelector(".ar-section-head span");
+  let split=-1;
+  function setSplit(k){
+    if(split===k)return;
+    split=k;
+    upperGrid.replaceChildren(...cards.slice(0,k));
+    if(lowerGrid)lowerGrid.replaceChildren(...cards.slice(k));
+    upperCount.textContent="已解锁 "+total+" 项 · 前 "+k+" 项";
+    lowerTitle.textContent=k?"年度成就图鉴（续）":"年度成就图鉴";
+    lowerCount.textContent=k?"第 "+(k+1)+"–"+total+" 项 / 共 "+total+" 项":"已解锁 "+total+" 项";
+  }
+  function place(mask,k){
+    setSplit(k);
+    top.replaceChildren(...fixed,...movable.filter((_,i)=>mask&(1<<i)),...(k?[upperGroup]:[]));
+    bottom.replaceChildren(...movable.filter((_,i)=>!(mask&(1<<i))),achievementGroup);
+  }
+  function measure(mask,k){
+    place(mask,k);
+    const a=Math.max(top.offsetHeight,top.scrollHeight||0);
+    const b=Math.max(bottom.offsetHeight,bottom.scrollHeight||0);
+    return {mask,k,a,b,height:Math.ceil(Math.max(a,b)/2)*2,difference:Math.abs(a-b)};
+  }
+  function better(a,b){
+    if(!b)return true;
+    // Tie breaks keep the original order and prioritize records, then XP, then badges.
+    return a.height<b.height||(a.height===b.height&&(a.difference<b.difference||
+      (a.difference===b.difference&&(a.k<b.k||(a.k===b.k&&a.mask<b.mask)))));
+  }
+
+  top.style.height="auto";bottom.style.height="auto";
+  let best=null;
+  for(let mask=0;mask<8;mask++){
+    const candidate=measure(mask,0);
+    if(better(candidate,best))best=candidate;
+  }
+  const whole=best;
+  // Avoid duplicating headings merely to save a few pixels of whitespace.
+  // Split candidates are still evaluated across every movable-block combination.
+  if(total>6&&whole.difference>64){
+    let splitBest=null;
+    for(let k=6;k<total;k+=6){
+      for(let mask=0;mask<8;mask++){
+        const candidate=measure(mask,k);
+        if(better(candidate,splitBest))splitBest=candidate;
+      }
+    }
+    if(splitBest&&splitBest.height+24<whole.height)best=splitBest;
+  }
+  place(best.mask,best.k);
+  // Read the final layout again rather than trusting an estimate.
+  const a=Math.max(top.offsetHeight,top.scrollHeight||0);
+  const b=Math.max(bottom.offsetHeight,bottom.scrollHeight||0);
+  return {height:Math.ceil(Math.max(a,b)/2)*2,moved:movable.filter((_,i)=>best.mask&(1<<i)).map(x=>x.dataset.arFlow),splitCount:best.k,naturalTop:a,naturalBottom:b};
 }
 
 // Explicit sizing ensures the center crop remains exact in both previews and html2canvas.
@@ -114,11 +195,11 @@ export function balanceAnnualPoster(paper){
       if(name.scrollHeight<=name.clientHeight&&name.scrollWidth<=name.clientWidth)break;
     }
   }
-  top.style.height="auto";bottom.style.height="auto";
-  // An even integer height also preserves the center when exporting at 0.5x.
-  const height=Math.ceil(Math.max(top.offsetHeight,bottom.offsetHeight,top.scrollHeight||0,bottom.scrollHeight||0)/2)*2;
+  const flow=flowAnnualPanels(paper,top,bottom);
+  // Even integer panel height preserves exact centering at the supported export scales.
+  const height=flow.height;
   top.style.height=height+"px";bottom.style.height=height+"px";
-  return {sideHeight:height,width:ANNUAL_WIDTH,height:ANNUAL_WIDTH+2*height};
+  return {sideHeight:height,width:ANNUAL_WIDTH,height:ANNUAL_WIDTH+2*height,moved:flow.moved,splitCount:flow.splitCount,naturalTop:flow.naturalTop,naturalBottom:flow.naturalBottom};
 }
 export function fitAnnualArtwork(img){
   if(!img.naturalWidth||!img.naturalHeight)return;

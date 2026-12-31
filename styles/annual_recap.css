@@ -182,3 +182,9 @@
 .ar-wall-row.is-locked .ar-wall-rarity strong,.ar-wall-empty{color:#929ba5}
 .ar-wall-empty{font-size:12px}
 @media(max-width:600px){.ar-wall-row{grid-template-columns:54px minmax(0,1fr) 76px;gap:7px;padding:8px}.ar-wall-art .ar-medal-svg{width:52px;height:52px}.ar-wall-emoji{font-size:33px}.ar-wall-title strong{font-size:14px}.ar-wall-rarity strong{font-size:18px}.ar-wall-owner{font-size:11px}.ar-wall-title span{font-size:10px}}
+
+/* Mobile preview and full-size PNG both use the same flow groups at 1120px. */
+.ar-panel-group[data-ar-flow="records"]>.ar-records,
+.ar-panel-group[data-ar-flow="xp"]>.ar-xp{margin-top:0}
+.ar-panel-group[data-ar-flow-fragment]>.ar-section-head,
+.ar-panel-group[data-ar-flow="achievements"]>.ar-section-head{margin-top:0}
