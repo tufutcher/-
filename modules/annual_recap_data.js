@@ -9,6 +9,7 @@ export function annualDay(value){
   const p=Object.fromEntries(dateFormat.formatToParts(d).map(x=>[x.type,x.value]));
   return p.year+"-"+p.month+"-"+p.day;
 }
+export const knownStatsStart=year=>Number(year)===2026?"2026-03-30":"";
 const dayMs=86400000;
 export function addAnnualDays(d,n){return new Date(Date.parse(d+"T00:00:00Z")+n*dayMs).toISOString().slice(0,10);}
 export function countAnnualDays(a,b){return a&&b&&a<=b?Math.round((Date.parse(b)-Date.parse(a))/dayMs)+1:0;}
@@ -62,7 +63,7 @@ export function buildAnnualRoster({members=[],profiles=[],checkins=[],reports=[]
   }
   return [...roster.values()].sort((a,b)=>a.name.localeCompare(b.name,"zh-CN")||a.key.localeCompare(b.key));
 }
-export function annualMemberData(member,year,{today=annualDay(new Date()),statsStart=""}={}){
+export function annualMemberData(member,year,{today=annualDay(new Date()),statsStart=knownStatsStart(year)}={}){
   const start=year+"-01-01",end=minDate(year+"-12-31",today);
   const all=[...member.days.values()].filter(d=>d.date<=end).sort((a,b)=>a.date.localeCompare(b.date));
   const rows=all.filter(d=>d.date>=start);
@@ -99,7 +100,7 @@ export function annualMemberData(member,year,{today=annualDay(new Date()),statsS
   const weekdayMax=Math.max(...weekdayCounts),favoriteWeekdays=weekdayCounts.map((v,i)=>v&&v===weekdayMax?i:-1).filter(i=>i>=0);
   const badges=annualBadgeCounts(rows),lifetimeBadges=annualBadgeCounts(all);
   const joinedDays=join?countAnnualDays(join,end):0;
-  const d={...member,year,start,end,effective,periodDays,estimated,joinConflict:Boolean(firstInYear&&firstInYear<requested),firstInYear,rows,draw,reflect,challenge,drawSet,months,scoreParts,xp,longest,bestStart,bestEnd,returned,peak,maxDraw,badges,lifetimeBadges,joinedDays,weekdayCounts,favoriteWeekdays,overlap:reflect.filter(d=>d.checkin).length,rate:periodDays?draw.length/periodDays:0,hasData:rows.length>0};
+  const d={...member,year,start,end,statsStart,effective,periodDays,estimated,joinConflict:Boolean(firstInYear&&firstInYear<requested),firstInYear,rows,draw,reflect,challenge,drawSet,months,scoreParts,xp,longest,bestStart,bestEnd,returned,peak,maxDraw,badges,lifetimeBadges,joinedDays,weekdayCounts,favoriteWeekdays,overlap:reflect.filter(d=>d.checkin).length,rate:periodDays?draw.length/periodDays:0,hasData:rows.length>0};
   d.achievements=annualAchievements(d);
   return d;
 }

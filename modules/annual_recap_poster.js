@@ -8,11 +8,11 @@ function metric(label,value,unit=""){return '<div class="ar-metric"><span>'+labe
 function calendar(m){
   const leading=Array.from({length:annualWeekday(m.start)},()=>'<span class="ar-day blank"></span>').join("");
   const dates=m.dates.map(d=>{
-    const cls="ar-day"+(d.eligible?"":" outside")+(d.beforeJoin?" before-join":d.beforeStats?" before-stats":"")+(d.checkin?" drawn":"")+(d.future?" future":"");
+    const cls="ar-day"+(d.eligible?"":" outside")+(d.beforeStats?" before-stats":d.beforeJoin?" before-join":"")+(d.checkin?" drawn":"")+(d.future?" future":"");
     const dots=(d.reflection?'<i class="reflect"></i>':"")+(d.hasChallenge?'<i class="challenge"></i>':"");
-    return '<span class="'+cls+'" title="'+d.date+'"><b>'+Number(d.date.slice(-2))+'</b><span>'+dots+'</span></span>';
+    return '<span class="'+cls+'" title="'+d.date+(d.beforeStats?' · 统计启用前':d.beforeJoin?' · 入群前':"")+'"><b>'+Number(d.date.slice(-2))+'</b><span>'+dots+'</span></span>';
   }).join("");
-  return '<div class="ar-month"><div class="ar-month-title"><b>'+m.month+'月</b><span>'+(m.eligible?m.draw+'天':"—")+'</span></div><div class="ar-weekdays">'+["一","二","三","四","五","六","日"].map(x=>'<span>'+x+'</span>').join("")+'</div><div class="ar-calendar">'+leading+dates+'</div></div>';
+  return '<div class="ar-month"><div class="ar-month-title"><b>'+m.month+'月</b><span>'+(m.dates.every(d=>d.beforeStats)?"未启用":m.eligible?m.draw+'天':"—")+'</span></div><div class="ar-weekdays">'+["一","二","三","四","五","六","日"].map(x=>'<span>'+x+'</span>').join("")+'</div><div class="ar-calendar">'+leading+dates+'</div></div>';
 }
 function trend(d){
   return '<div class="ar-trend">'+d.months.map(m=>
@@ -35,7 +35,7 @@ export function annualPoster(d,cover=""){
   const avatar=imgUrl(d.avatarUrl),image=imgUrl(cover);
   const dates=d.joinDate?"入群 "+escAnnual(d.joinDate)+" · 截至本期在群 "+d.joinedDays+" 天": "入群日期未填写";
   const period=d.periodDays?escAnnual(d.effective)+" — "+escAnnual(d.end):"暂无可统计周期";
-  const note=d.joinConflict?"手动日期晚于历史记录；统计已保留早期记录。":d.estimated?"入群日期未知，统计起点按最早记录估算。":"";
+  const note=d.joinConflict?"设置的统计或入群日期晚于历史记录；已保留早期记录。":d.estimated?"入群日期未知，个人统计起点按最早记录估算。":"";
   const peak=d.peak.length?d.peak.map(x=>x+"月").join(" / "):"—";
   const weekdays=d.favoriteWeekdays.map(i=>"星期"+"一二三四五六日"[i]).join(" / ")||"—";
   const parts=[["打卡",d.scoreParts.draw,"#0CC0DF"],["反思",d.scoreParts.reflection,"#398CE6"],["挑战",d.scoreParts.challenge,"#ED5555"]];
@@ -48,6 +48,7 @@ export function annualPoster(d,cover=""){
     '<div class="ar-content">'+
     '<div class="ar-metrics">'+metric("年度打卡",fmt(d.draw.length),"天")+metric("有效反思",fmt(d.reflect.length),"天")+metric("主题挑战",fmt(d.challenge.length),"次")+metric("累计经验值",fmt(d.xp),"XP")+'</div>'+
     '<div class="ar-section-head"><h2>全年创作足迹</h2><span>'+period+'</span></div>'+
+    (d.statsStart?'<div class="ar-start-caption"><b>社群打卡统计自 '+escAnnual(d.statsStart.replaceAll("-","."))+' 起</b><span>此前日期不视为缺卡</span></div>':"")+
     '<div class="ar-calendars">'+d.months.map(calendar).join("")+'</div>'+
     '<div class="ar-legend"><span><i class="draw"></i>打卡</span><span><i class="reflect"></i>反思</span><span><i class="challenge"></i>挑战</span><span><i class="before-join"></i>入群前</span><span><i class="before-stats"></i>统计启用前</span><span><i class="outside"></i>其他统计期外</span></div>'+
     '<div class="ar-section-head"><h2>月度创作趋势</h2><span>每月打卡天数</span></div>'+trend(d)+

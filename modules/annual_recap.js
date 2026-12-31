@@ -1,5 +1,5 @@
 import {loadAnnualRecapSource,saveAnnualRecapSettings} from "../api/annual_recap.js";
-import {annualDay,buildAnnualRoster,annualMemberData} from "./annual_recap_data.js";
+import {annualDay,buildAnnualRoster,annualMemberData,knownStatsStart} from "./annual_recap_data.js";
 import {annualPoster,ANNUAL_WIDTH,escAnnual} from "./annual_recap_poster.js";
 import {makeAnnualZip} from "./annual_recap_zip.js";
 import {loadReportUploads,saveReportUploads} from "./personal_report_uploads.js";
@@ -63,9 +63,10 @@ export async function renderAnnualPng(d){
   }finally{stage.remove();if(url)URL.revokeObjectURL(url);}
 }
 function statStart(source,year){
-  return source.settings.find(s=>Number(s.year)===year)?.stats_start||"";
+  return source.settings.find(s=>Number(s.year)===year)?.stats_start||knownStatsStart(year);
 }
 function inferredStatsStart(roster,year){
+  if(knownStatsStart(year))return knownStatsStart(year);
   let first="";
   for(const member of roster)for(const date of member.days.keys())if(!first||date<first)first=date;
   return first&&first>year+"-01-01"?first:year+"-01-01";
@@ -157,7 +158,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
   const existing=document.getElementById("annual-recap-manager");if(existing)return;
   const modal=document.createElement("div");modal.id="annual-recap-manager";modal.className="ar-overlay";
   modal.innerHTML='<div class="ar-dialog"><div class="ar-toolbar"><h2>年度回顾管理</h2><div class="ar-tools"><button id="ar-manager-close" type="button">关闭</button></div></div>'+
-    '<div class="ar-tools"><label>回顾年份 <select id="ar-year"></select></label><label>全群统计起点 <input id="ar-start" type="date" title="留空时使用最早可用记录估算"></label><button id="ar-save" class="ar-primary" type="button">保存日期设置</button></div>'+
+    '<div class="ar-tools"><label>回顾年份 <select id="ar-year"></select></label><label>全群统计起点 <input id="ar-start" type="date" title="2026年默认3月30日；其他年度留空时使用最早可用记录估算"></label><button id="ar-save" class="ar-primary" type="button">保存日期设置</button></div>'+
     '<div id="ar-manager-stats" class="ar-manager-stats"></div><div class="ar-tools">'+
     '<label><input id="ar-select-all" type="checkbox"> 全选有数据成员</label><input id="ar-search" placeholder="搜索成员" aria-label="搜索成员"><label><input type="checkbox" id="ar-missing"> 仅未填入群日期</label>'+
     '<select id="ar-sort" aria-label="排序"><option value="name">姓名排序</option><option value="draw">打卡天数</option><option value="xp">经验值</option><option value="ach">成就数量</option></select>'+
@@ -210,7 +211,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
   function showReady(){
     if(!source.schemaReady)status("数据库尚未升级：请先在 Supabase SQL Editor 执行 supabase-annual-recap-migration.sql。当前可以预览和导出，日期修改仅本次页面有效。",true);
     else if(changed.size||startDirty)status("有尚未保存的日期设置。预览和导出将使用当前填写的值。");
-    else status("已读取历年记录。全群统计起点："+(start||inferredStart)+(start?"（手动设置）":"（由最早记录推算）")+"。未填写入群日期时按最早记录估算；社群时长成就仅依据手动确认日期。");
+    else status("已读取历年记录。全群统计起点："+(start||inferredStart)+(start===knownStatsStart(year)&&start?"（社群统计启用日）":start?"（手动设置）":"（由最早记录推算）")+"。未填写入群日期时按最早记录估算；社群时长成就仅依据手动确认日期。");
   }
   $("ar-year").onchange=()=>{
     if(startDirty&&!window.confirm("本年度统计起点尚未保存，是否放弃该修改并切换年份？")){$("ar-year").value=String(year);return;}
@@ -218,7 +219,8 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
     $("ar-start").min=year+"-01-01";$("ar-start").max=year===maxYear()?annualDay(new Date()):year+"-12-31";$("ar-start").value=start;defaultSelection();render();showReady();
   };
   $("ar-start").onchange=()=>{
-    const v=$("ar-start").value;
+    const v=$("ar-start").value||knownStatsStart(year);
+    $("ar-start").value=v;
     if(v&&(v.slice(0,4)!==String(year)||v>annualDay(new Date()))){$("ar-start").value=start;status("统计起点必须在选定年度且不能是未来日期。",true);return;}
     start=v;startDirty=start!==originalStart;render();showReady();
   };

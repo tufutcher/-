@@ -107,3 +107,7 @@
 .ar-day.outside.before-stats{background:#f3ecdf;color:#b4a58c}
 .ar-legend i.before-join{background:#d0d5dc;border-radius:2px}
 .ar-legend i.before-stats{background:#e8dac1;border-radius:2px}
+
+.ar-start-caption{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 10px;padding:7px 10px;border-radius:6px;background:#f6f1e8;color:#74634a;font-size:12px}
+.ar-start-caption b{font-weight:800}
+.ar-start-caption span{color:#8e806d;font-size:11px}
