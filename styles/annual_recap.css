@@ -188,3 +188,22 @@
 .ar-panel-group[data-ar-flow="xp"]>.ar-xp{margin-top:0}
 .ar-panel-group[data-ar-flow-fragment]>.ar-section-head,
 .ar-panel-group[data-ar-flow="achievements"]>.ar-section-head{margin-top:0}
+
+/* Graded achievements show only the highest earned level. */
+.ar-achievement .ar-medal-svg{width:76px;height:85px;margin-bottom:3px}
+.ar-wall-art .ar-medal-level{height:81px}
+.ar-wall-levels{margin-top:9px;border-top:1px solid #e2e7eb;padding-top:6px}
+.ar-wall-levels summary{cursor:pointer;font-size:12px;font-weight:700;color:#00849a}
+.ar-wall-level-list{display:flex;flex-direction:column;gap:8px;margin:9px 0 3px}
+.ar-wall-level-row{display:grid;grid-template-columns:48px minmax(0,1fr) 65px;gap:8px;align-items:start;border-top:1px solid #e8ebee;padding-top:6px}
+.ar-wall-level-art .ar-medal-svg{width:44px;height:49px;margin:0}
+.ar-wall-level-main{min-width:0}
+.ar-wall-level-head{display:flex;flex-wrap:wrap;gap:5px;align-items:baseline;font-size:11px;color:#6b7480}
+.ar-wall-level-head b{font-size:13px;color:#27333d}
+.ar-wall-level-row .ar-wall-owners{margin-top:4px}
+.ar-wall-level-row .ar-wall-track{height:4px}
+.ar-wall-level-rate{text-align:right;font-size:11px;color:#65707c}
+.ar-wall-level-rate strong{display:block;font-size:15px;color:#00849a}
+.ar-wall-level-row.is-locked .ar-wall-level-art{opacity:.45;filter:grayscale(1)}
+.ar-wall-level-row.is-locked .ar-wall-level-rate strong{color:#929ba5}
+@media(max-width:600px){.ar-wall-art .ar-medal-level{height:59px}.ar-wall-level-row{grid-template-columns:34px minmax(0,1fr) 53px;gap:5px}.ar-wall-level-art .ar-medal-svg{width:32px;height:36px}}

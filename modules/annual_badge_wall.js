@@ -1,39 +1,29 @@
-import {annualAchievements} from "./annual_achievements.js";
+import {annualAchievements,achievementLevelVisual} from "./annual_achievements.js";
 import {annualMemberData} from "./annual_recap_data.js";
 import {annualMedalMarkup,escAnnual} from "./annual_recap_poster.js";
 
 export const badgeGroups={draw:"累计打卡",streak:"持续创作",reflect:"有效反思",challenge:"主题挑战",fun:"年度趣味",community:"社群纪念",collect:"徽章收藏"};
-const weekly=[
-  {id:"weekly-palette",key:"palette",name:"调色盘",desc:"单周打卡7天",emoji:"🎨",group:"collect",color:"#8056BC"},
-  {id:"weekly-fire",key:"fire",name:"火焰",desc:"单周打卡5–6天",emoji:"🔥",group:"collect",color:"#D94F56"},
-  {id:"weekly-star",key:"star",name:"星星",desc:"单周打卡3–4天",emoji:"⭐",group:"collect",color:"#A87D12"}
-];
 export function buildBadgeWall(rows,year){
-  // The denominator matches the exportable annual recap population, not registered accounts.
   const active=[...new Map(rows.filter(d=>d.hasData).map(d=>[d.key,d])).values()];
   const sample=annualMemberData({key:"catalog",name:"",joinDate:"",days:new Map()},year);
-  const catalog=annualAchievements(sample,{includeLocked:true}).map(a=>({...a,value:a.id==="allmonths"?"月":a.value}));
+  const catalog=annualAchievements(sample,{includeLocked:true});
   const map=new Map(catalog.map(a=>[a.id,{...a,owners:[]}]));
-  for(const badge of weekly)map.set(badge.id,{...badge,owners:[]});
   for(const member of active){
     for(const a of new Map(member.achievements.map(x=>[x.id,x])).values()){
       const entry=map.get(a.id);
-      if(entry)entry.owners.push({key:member.key,name:member.name,count:1});
-    }
-    for(const badge of weekly){
-      const count=member.badges[badge.key]||0;
-      if(count)map.get(badge.id).owners.push({key:member.key,name:member.name,count});
+      if(entry&&a.unlocked!==false)entry.owners.push({key:member.key,name:member.name,level:a.level||0,actual:a.actual??null});
     }
   }
   const total=active.length;
   const entries=[...map.values()].map(a=>{
-    a.owners.sort((x,y)=>x.name.localeCompare(y.name,"zh-CN")||x.key.localeCompare(y.key));
+    a.owners.sort((x,y)=>y.level-x.level||x.name.localeCompare(y.name,"zh-CN")||x.key.localeCompare(y.key));
     const count=a.owners.length;
-    return {...a,count,rate:total?count/total:0};
-  }).sort((a,b)=>{
-    // Locked entries form a separate group after the unlocked rarity ranking.
-    return Number(!a.count)-Number(!b.count)||a.count-b.count||a.name.localeCompare(b.name,"zh-CN")||a.id.localeCompare(b.id);
-  });
+    const levels=Array.isArray(a.thresholds)?a.thresholds.map((threshold,i)=>{
+      const level=i+1,exact=a.owners.filter(o=>o.level===level),reached=a.owners.filter(o=>o.level>=level).length;
+      return {level,threshold,exact,reached,rate:total?reached/total:0,visual:achievementLevelVisual(a,level)};
+    }):null;
+    return {...a,count,rate:total?count/total:0,levels,desc:a.condition||a.desc};
+  }).sort((a,b)=>Number(!a.count)-Number(!b.count)||a.count-b.count||a.name.localeCompare(b.name,"zh-CN")||a.id.localeCompare(b.id));
   return {total,entries,unlocked:entries.filter(a=>a.count>0).length};
 }
 function percentage(count,total){
@@ -41,12 +31,28 @@ function percentage(count,total){
   const p=count/total*100;
   return p>0&&p<.1?"<0.1%":p.toFixed(1).replace(/\.0$/,"")+"%";
 }
+function ownerMarkup(o,a,showLevel=true){
+  return '<span class="ar-wall-owner" title="'+escAnnual(o.name)+'">'+escAnnual(o.name)+
+    (showLevel&&o.level?' <b>Lv.'+o.level+'</b>':"")+
+    (o.actual!==null?' <b>'+escAnnual(o.actual+a.unit)+'</b>':"")+'</span>';
+}
+function levelRows(a,total){
+  if(!a.levels)return "";
+  return '<details class="ar-wall-levels"><summary>查看 '+a.levels.length+' 个等级的解锁率及拥有者</summary>'+
+    '<div class="ar-wall-level-list">'+[...a.levels].reverse().map(l=>
+      '<div class="ar-wall-level-row'+(!l.reached?' is-locked':'')+'"><div class="ar-wall-level-art">'+annualMedalMarkup(l.visual)+'</div>'+
+      '<div class="ar-wall-level-main"><div class="ar-wall-level-head"><b>Lv.'+l.level+'</b><span>'+escAnnual(a.label+" "+l.threshold+a.unit)+'</span><span>最高等级为此级：'+l.exact.length+' 人</span></div>'+
+      '<div class="ar-wall-track"><i style="width:'+l.rate*100+'%"></i></div>'+
+      '<div class="ar-wall-owners">'+(l.exact.length?l.exact.map(o=>ownerMarkup(o,a,false)).join(""):'<span class="ar-wall-empty">暂无该等级成员</span>')+'</div></div>'+
+      '<div class="ar-wall-level-rate"><strong>'+escAnnual(percentage(l.reached,total))+'</strong><span>'+l.reached+' / '+total+' 人达到</span></div></div>'
+    ).join("")+'</div></details>';
+}
 function wallRow(a,total){
-  const art=a.emoji?'<span class="ar-wall-emoji" aria-hidden="true">'+a.emoji+'</span>':annualMedalMarkup(a);
-  const owners=a.owners.map(o=>'<span class="ar-wall-owner" title="'+escAnnual(o.name)+'">'+escAnnual(o.name)+(a.emoji?' <b>×'+o.count+'</b>':"")+'</span>').join("");
+  const art=annualMedalMarkup(a);
+  const owners=a.owners.map(o=>ownerMarkup(o,a)).join("");
   return '<article class="ar-wall-row'+(!a.count?' is-locked':'')+'">'+
     '<div class="ar-wall-art">'+art+'</div><div class="ar-wall-info"><div class="ar-wall-title"><strong>'+escAnnual(a.name)+'</strong><span>'+escAnnual(badgeGroups[a.group])+'</span></div>'+
-    '<p>'+escAnnual(a.desc)+'</p><div class="ar-wall-owners">'+(owners||'<span class="ar-wall-empty">尚无人解锁</span>')+'</div></div>'+
+    '<p>'+escAnnual(a.desc)+(a.levels?' · '+a.levels.length+' 个等级':"")+'</p><div class="ar-wall-owners">'+(owners||'<span class="ar-wall-empty">尚无人解锁</span>')+'</div>'+levelRows(a,total)+'</div>'+
     '<div class="ar-wall-rarity"><strong>'+escAnnual(percentage(a.count,total))+'</strong><span>'+a.count+' / '+total+' 人拥有</span>'+
     '<div class="ar-wall-track"><i style="width:'+a.rate*100+'%"></i></div></div></article>';
 }
@@ -61,7 +67,7 @@ export function openAnnualBadgeWall(rows,year,{unsaved=false}={}){
     '<div class="ar-tools"><input id="ar-wall-search" placeholder="搜索徽章、条件或拥有者" aria-label="搜索徽章、条件或拥有者">'+
     '<select id="ar-wall-group" aria-label="成就分类"><option value="">全部分类</option>'+Object.entries(badgeGroups).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join("")+'</select>'+
     '<select id="ar-wall-status" aria-label="解锁状态"><option value="all">全部徽章</option><option value="unlocked">已有成员解锁</option><option value="locked">尚无人解锁</option></select></div>'+
-    '<p class="ar-status">解锁率 = 拥有者人数 ÷ 本年度有打卡、反思或挑战记录的成员数。未注册成员同样计入；入群类徽章只依据已确认日期。'+(unsaved?" 当前使用尚未保存的日期设置。":"")+'</p>'+
+    '<p class="ar-status">解锁率 = 拥有者人数 ÷ 本年度有打卡、反思或挑战记录的成员数。未注册成员同样计入；等级解锁率按达到该级及以上累计计算；名单按每人最高等级分组。入群日期判定只使用已确认日期。'+(unsaved?" 当前使用尚未保存的日期设置。":"")+'</p>'+
     '<div id="ar-wall-list" class="ar-wall-list"></div></div>';
   document.body.appendChild(modal);
   const $=id=>modal.querySelector("#"+id);
@@ -71,7 +77,7 @@ export function openAnnualBadgeWall(rows,year,{unsaved=false}={}){
     const q=$("ar-wall-search").value.trim().toLowerCase(),group=$("ar-wall-group").value,status=$("ar-wall-status").value;
     const filtered=data.entries.filter(a=>(!group||a.group===group)&&
       (status==="all"||(status==="unlocked"?a.count>0:a.count===0))&&
-      (!q||[a.name,a.desc,badgeGroups[a.group],...a.owners.map(o=>o.name)].some(v=>String(v).toLowerCase().includes(q))));
+      (!q||[a.name,a.desc,badgeGroups[a.group],...(a.levels||[]).map(l=>a.label+" "+l.threshold+a.unit),...a.owners.map(o=>o.name)].some(v=>String(v).toLowerCase().includes(q))));
     const unlocked=filtered.filter(a=>a.count),locked=filtered.filter(a=>!a.count);
     $("ar-wall-list").innerHTML=(unlocked.length?'<div class="ar-wall-section-label">已解锁 · 按稀有度排序</div>'+unlocked.map(a=>wallRow(a,data.total)).join(""):"")+
       (locked.length?'<div class="ar-wall-section-label">尚无人解锁</div>'+locked.map(a=>wallRow(a,data.total)).join(""):"")||

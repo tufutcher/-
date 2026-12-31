@@ -27,26 +27,34 @@ const medalPaths={
   crown:"M8 25 L29 40 L50 8 L71 40 L92 25 L83 82 L17 82 Z",
   ticket:"M12 10 H88 V33 Q73 50 88 67 V90 H12 V67 Q27 50 12 33 Z"
 };
+const levelAccents=["#9D8170","#8395A8","#598D81","#4787BE","#B28A29","#8964C0","#CB7950","#BA9024"];
+function collectorIcon(icon,color,cy){
+  const paths={
+    star:'<path d="M50 23 L56 38 L73 39 L60 50 L64 66 L50 57 L36 66 L40 50 L27 39 L44 38 Z" fill="'+color+'"/>',
+    fire:'<path d="M51 23 C59 36 69 40 69 53 C69 65 61 71 50 71 C39 71 31 63 31 53 C31 44 36 38 41 33 C40 44 44 44 46 38 Z" fill="'+color+'"/><path d="M51 48 C55 54 59 58 56 64 Q50 70 44 64 Q41 59 51 48Z" fill="white" fill-opacity=".8"/>',
+    palette:'<path d="M51 25 C67 25 76 36 73 49 C71 57 60 55 57 61 C55 67 52 72 44 69 C28 66 24 52 30 39 C34 31 42 25 51 25 Z" fill="'+color+'"/><circle cx="42" cy="36" r="4" fill="white"/><circle cx="55" cy="34" r="4" fill="white"/><circle cx="65" cy="43" r="4" fill="white"/><circle cx="37" cy="49" r="4" fill="white"/><circle cx="46" cy="59" r="4" fill="white"/>'
+  };
+  return paths[icon]?'<g transform="translate(50 '+cy+') scale(.63) translate(-50 -47)">'+paths[icon]+'</g>':"";
+}
 export function annualMedalMarkup(a){
   const color=/^#[0-9a-f]{6}$/i.test(a.color||"")?a.color:"#65707c";
+  const graded=Array.isArray(a.thresholds),level=Number(a.level)||0,accent=levelAccents[Math.max(0,Math.min(levelAccents.length-1,level-1))];
   const path=medalPaths[a.shape],v=String(a.value);
-  const shape=path?'<path d="'+path+'" fill="'+color+'" fill-opacity=".09" stroke="'+color+'" stroke-width="2.5"/><path d="'+path+'" transform="translate(50 50) scale(.79) translate(-50 -50)" stroke="'+color+'" stroke-opacity=".65" stroke-width="1.25" fill="none"/>':
-    '<circle cx="50" cy="50" r="44" fill="'+color+'" fill-opacity=".07" stroke="'+color+'" stroke-width="2.5"/><circle cx="50" cy="50" r="36" stroke="'+color+'" stroke-opacity=".65" stroke-width="1.3" fill="none"/>';
+  const stroke=graded&&level>=5?3:2.5;
+  const shape=path?'<path d="'+path+'" fill="'+color+'" fill-opacity=".09" stroke="'+color+'" stroke-width="'+stroke+'"/><path d="'+path+'" transform="translate(50 50) scale(.79) translate(-50 -50)" stroke="'+color+'" stroke-opacity=".65" stroke-width="1.25" fill="none"/>':
+    '<circle cx="50" cy="50" r="44" fill="'+color+'" fill-opacity=".07" stroke="'+color+'" stroke-width="'+stroke+'"/>'+(graded&&level===1?"":'<circle cx="50" cy="50" r="36" stroke="'+color+'" stroke-opacity=".65" stroke-width="1.3" fill="none"/>');
+  const ornament=graded&&level>=5?'<circle cx="50" cy="50" r="31" stroke="'+accent+'" stroke-width="1" fill="none" stroke-opacity=".8"/>':"";
   const size=v.length>=5?19:v.length>=4?23:v.length>=3?27:34;
-  return '<svg class="ar-medal-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="72" height="72" aria-hidden="true">'+shape+
-    '<text x="50" y="'+(a.shape==="crown"?61:56)+'" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="'+size+'" fill="'+color+'">'+escAnnual(v)+'</text></svg>';
+  const center=a.icon?collectorIcon(a.icon,color,a.shape==="crown"?49:43)+
+    '<text x="50" y="'+(a.shape==="crown"?72:70)+'" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="900" fill="'+color+'">'+escAnnual(v)+'</text>':
+    '<text x="50" y="'+(a.shape==="crown"?61:56)+'" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="'+size+'" fill="'+color+'">'+escAnnual(v)+'</text>';
+  const levelTag=graded&&level?'<rect x="25" y="86" width="50" height="22" rx="5" fill="'+accent+'"/><text x="50" y="101.5" font-family="Arial, sans-serif" text-anchor="middle" font-size="14" font-weight="900" fill="white">Lv.'+level+'</text>':"";
+  return '<svg class="ar-medal-svg'+(graded?' ar-medal-level':'')+'" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 '+(graded?'112':'100')+'" width="72" height="'+(graded?'81':'72')+'" aria-hidden="true">'+shape+ornament+center+levelTag+'</svg>';
 }
 function achievements(d){
   return '<div class="ar-achievements">'+d.achievements.map(a=>
     '<div class="ar-achievement">'+annualMedalMarkup(a)+'<strong>'+escAnnual(a.name)+'</strong><small>'+escAnnual(a.desc)+'</small></div>'
   ).join("")+'</div>';
-}
-function weeklyBadges(d){
-  return '<div class="ar-weekly-badges">'+[
-    ["🎨","调色盘","单周打卡7天",d.badges.palette,"#8056BC"],
-    ["🔥","火焰","单周打卡5–6天",d.badges.fire,"#D94F56"],
-    ["⭐","星星","单周打卡3–4天",d.badges.star,"#A87D12"]
-  ].map(([e,n,desc,v,c])=>'<div class="ar-week-badge"><span class="ar-week-icon">'+e+'</span><div><strong style="color:'+c+'">× '+v+'</strong><b>'+n+'</b><small>'+desc+'</small></div></div>').join("")+'</div>';
 }
 function comparisonSlot(side,url,date,editing){
   const src=imgUrl(url),label=side==="first"?"第一次打卡":"最后一次打卡";
@@ -93,8 +101,6 @@ export function annualPoster(d,images={},options={}){
     '</div><div class="ar-panel-group" data-ar-flow="xp">'+
     '<div class="ar-xp"><div class="ar-section-head"><h2>经验值构成</h2><span>'+fmt(d.xp)+' XP</span></div><div class="ar-xp-track">'+parts.map(([n,v,c])=>'<i style="width:'+(d.xp?v/d.xp*100:0)+'%;background:'+c+'"></i>').join("")+'</div>'+
     '<div class="ar-xp-legend">'+parts.map(([n,v,c])=>'<span><i style="background:'+c+'"></i>'+n+' <b>'+fmt(v)+'</b></span>').join("")+'</div></div>'+
-    '</div><div class="ar-panel-group" data-ar-flow="badges">'+
-    '<div class="ar-section-head"><h2>年度徽章收藏</h2><span>按自然周去重</span></div>'+weeklyBadges(d)+
     '</div><div class="ar-panel-group" data-ar-flow="achievements">'+
     '<div class="ar-section-head"><h2>年度成就图鉴</h2><span>已解锁 '+d.achievements.length+' 项</span></div>'+
     (d.achievements.length?achievements(d):'<p class="ar-no-ach">本年度暂无已解锁成就</p>')+
@@ -108,7 +114,7 @@ export function annualPoster(d,images={},options={}){
 export function flowAnnualPanels(paper,top,bottom){
   const get=key=>paper.querySelector('[data-ar-flow="'+key+'"]');
   const fixed=["metrics","calendar","trend"].map(get);
-  const movable=["records","xp","badges"].map(get);
+  const movable=["records","xp"].map(get);
   const achievementGroup=get("achievements");
   if([...fixed,...movable,achievementGroup].some(x=>!x))throw new Error("年度数据模块结构异常");
 
@@ -151,14 +157,14 @@ export function flowAnnualPanels(paper,top,bottom){
   }
   function better(a,b){
     if(!b)return true;
-    // Tie breaks keep the original order and prioritize records, then XP, then badges.
+    // Tie breaks keep the original order and prioritize records, then XP.
     return a.height<b.height||(a.height===b.height&&(a.difference<b.difference||
       (a.difference===b.difference&&(a.k<b.k||(a.k===b.k&&a.mask<b.mask)))));
   }
 
   top.style.height="auto";bottom.style.height="auto";
   let best=null;
-  for(let mask=0;mask<8;mask++){
+  for(let mask=0;mask<(1<<movable.length);mask++){
     const candidate=measure(mask,0);
     if(better(candidate,best))best=candidate;
   }
@@ -168,7 +174,7 @@ export function flowAnnualPanels(paper,top,bottom){
   if(total>6&&whole.difference>64){
     let splitBest=null;
     for(let k=6;k<total;k+=6){
-      for(let mask=0;mask<8;mask++){
+      for(let mask=0;mask<(1<<movable.length);mask++){
         const candidate=measure(mask,k);
         if(better(candidate,splitBest))splitBest=candidate;
       }
