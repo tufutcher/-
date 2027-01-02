@@ -630,14 +630,15 @@ function refreshXpDateCell(cell, item, date, report){
 }
 
 function bindEditorMemberEvents(report){
-  if(!isDrawclubOwner()) return;
-  document.querySelectorAll(".editor-remove-member").forEach(btn => {
-    btn.onclick = () => {
-      report.weekly_report_items.splice(Number(btn.dataset.index), 1);
-      renderEditorMembers(report);
-      renderEditorPoster(report);
-    };
-  });
+  if(isDrawclubOwner()){
+    document.querySelectorAll(".editor-remove-member").forEach(btn => {
+      btn.onclick = () => {
+        report.weekly_report_items.splice(Number(btn.dataset.index), 1);
+        renderEditorMembers(report);
+        renderEditorPoster(report);
+      };
+    });
+  }
 
   document.querySelectorAll("#editor-member-list [data-xp-action]").forEach(button => {
     button.onclick = () => {
