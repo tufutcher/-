@@ -44,7 +44,7 @@ async function loadProfile(userId){
 async function loadProfiles(){
   const { data, error } = await sb
     .from("profiles")
-    .select("id, username, avatar_url, member_id");
+    .select("id, username, avatar_url, member_id, is_admin, admin_role");
 
   if(error){
     console.error("loadProfiles error:", error);

@@ -15,6 +15,7 @@ import {
 } from "./detail_modal.js";
 import { loadProfileCheckins } from "../api/checkin.js";
 import { openWeeklyReportManager } from "./weekly_report.js";
+import { openAdminRecovery } from "./admin_recovery.js";
 import { openPersonalAnalysisReport } from "./personal_report.js";
 import {openWeeklyEditor} from "./weekly_editor.js";
 import {
@@ -602,6 +603,11 @@ function bindProfileEvents(state, mine, options = {}){
   const weeklyBtn = document.getElementById("admin-weekly-report");
   if(weeklyBtn){
     weeklyBtn.onclick = () => openWeeklyReportManager();
+  }
+
+  const recoveryBtn = document.getElementById("admin-recovery");
+  if(recoveryBtn){
+    recoveryBtn.onclick = () => openAdminRecovery();
   }
 
   const dataFilter = document.getElementById("profile-data-filter");

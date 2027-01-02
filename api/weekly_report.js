@@ -1,3 +1,4 @@
+import { requireOwnerPassword, isDrawclubOwner } from "./admin_security.js";
 import { uploadImage } from "./storage.js";
 import { DEFAULT_CHALLENGE_XP, normalizeChallengeXp, getReflectionDates } from "../modules/xp_rules.js";
 
@@ -149,16 +150,16 @@ export async function updateWeeklyReport(sb, reportId, patch){
 }
 
 export async function deleteWeeklyReport(sb, reportId){
-  const { error } = await sb
-    .from("weekly_reports")
-    .delete()
-    .eq("id", reportId);
+  if(!await requireOwnerPassword(sb,"删除整份周报")) return false;
+  const { data, error } = await sb.rpc("admin_delete_weekly_report", {
+    p_report_id: reportId
+  });
 
-  if(error){
+  if(error || data !== true){
     console.error("deleteWeeklyReport error:", error);
+    window.showToast?.("删除失败：" + (error?.message || "服务器未确认操作结果"), "错误", "error");
     return false;
   }
-
   return true;
 }
 
@@ -172,7 +173,6 @@ export async function uploadWeeklyCover(sb, file){
 }
 
 export async function saveWeeklyReportItems(sb, reportId, items){
-  // SQL migration missing? Never delete existing weekly data before schema is ready.
   const { error: schemaError } = await sb.from("weekly_report_items")
     .select("reflection_dates, challenge_dates, challenge_xp_overrides").limit(1);
   if(schemaError){
@@ -180,16 +180,58 @@ export async function saveWeeklyReportItems(sb, reportId, items){
     window.showToast?.("请先在 Supabase 执行 supabase-challenge-per-date-migration.sql，再保存报告。", "数据库未升级", "error");
     return null;
   }
-  await deleteProxyCheckinsForReport(sb, reportId);
-  await deleteWeeklyReportItems(sb, reportId);
+
+  const { data: existingRows, error: existingError } = await sb
+    .from("weekly_report_items")
+    .select("*")
+    .eq("report_id", reportId);
+  if(existingError){
+    window.showToast?.("读取现有周报成员失败：" + existingError.message, "保存失败", "error");
+    return null;
+  }
+
+  const existing = existingRows || [];
+  const submittedIds = new Set((items || []).map(item => item.id).filter(Boolean).map(String));
+  const removed = existing.filter(item => !submittedIds.has(String(item.id)));
+  if(removed.length && !isDrawclubOwner()){
+    window.showToast?.("普通管理员不能删除周报成员记录。", "权限不足", "error");
+    return null;
+  }
+  if(removed.length && !await requireOwnerPassword(sb,"从周报中删除成员记录")) return null;
+
+  if(removed.length){
+    const removedIds = removed.map(item => item.id);
+    const { error: proxyDeleteError } = await sb
+      .from("checkins")
+      .delete()
+      .eq("source", "weekly_report")
+      .eq("weekly_report_id", reportId)
+      .in("weekly_report_item_id", removedIds)
+      .is("user_id", null)
+      .is("claimed_at", null);
+    if(proxyDeleteError){
+      window.showToast?.("移除成员前清理周报占位失败：" + proxyDeleteError.message, "保存失败", "error");
+      return null;
+    }
+
+    const { error: itemDeleteError } = await sb
+      .from("weekly_report_items")
+      .delete()
+      .eq("report_id", reportId)
+      .in("id", removedIds);
+    if(itemDeleteError){
+      window.showToast?.("删除周报成员失败：" + itemDeleteError.message, "保存失败", "error");
+      return null;
+    }
+  }
 
   const savedItems = [];
   let proxyErrorCount = 0;
+  const existingIds = new Set(existing.map(item => String(item.id)));
 
-  for(let i = 0; i < items.length; i++){
+  for(let i = 0; i < (items || []).length; i++){
     const item = items[i];
     const member = await findOrCreateMember(sb, item.display_name);
-
     if(!member){
       proxyErrorCount++;
       continue;
@@ -209,34 +251,48 @@ export async function saveWeeklyReportItems(sb, reportId, items){
       }
     }
 
-    const { data: savedItem, error } = await sb
-      .from("weekly_report_items")
-      .insert({
-        report_id: reportId,
-        member_id: member.id,
-        display_name: member.display_name,
-        cover_image_url: item.cover_image_url || "",
-        cover_storage_path: item.cover_storage_path || "",
-        checkin_dates: checkinDates,
-        reflection_dates: reflectionDates,
-        challenge_dates: challengeDates,
-        challenge_xp_overrides: challengeXpOverrides,
-        summary: item.summary || "",
-        nickname_title: item.nickname_title || "",
-        sort_order: i
-      })
-      .select()
-      .single();
+    const payload = {
+      report_id: reportId,
+      member_id: member.id,
+      display_name: member.display_name,
+      cover_image_url: item.cover_image_url || "",
+      cover_storage_path: item.cover_storage_path || "",
+      checkin_dates: checkinDates,
+      reflection_dates: reflectionDates,
+      challenge_dates: challengeDates,
+      challenge_xp_overrides: challengeXpOverrides,
+      summary: item.summary || "",
+      nickname_title: item.nickname_title || "",
+      sort_order: i
+    };
 
-    if(error){
-      console.error("save weekly item error:", error);
+    let savedItem, saveError;
+    if(item.id && existingIds.has(String(item.id))){
+      const result = await sb.from("weekly_report_items")
+        .update(payload)
+        .eq("id", item.id)
+        .eq("report_id", reportId)
+        .select()
+        .single();
+      savedItem = result.data;
+      saveError = result.error;
+    }else{
+      const result = await sb.from("weekly_report_items")
+        .insert(payload)
+        .select()
+        .single();
+      savedItem = result.data;
+      saveError = result.error;
+    }
+
+    if(saveError || !savedItem){
+      console.error("save weekly item error:", saveError);
       proxyErrorCount++;
       continue;
     }
 
     savedItems.push(savedItem);
-
-    const proxyResult = await createProxyCheckinsForItem(sb, {
+    const proxyResult = await syncProxyCheckinsForItem(sb, {
       reportId,
       itemId: savedItem.id,
       memberId: member.id,
@@ -244,14 +300,13 @@ export async function saveWeeklyReportItems(sb, reportId, items){
       dates: checkinDates,
       summary: item.summary || ""
     });
-
     proxyErrorCount += proxyResult.errorCount;
   }
 
   if(proxyErrorCount > 0){
-    console.error("weekly proxy checkin failed count:", proxyErrorCount);
+    console.error("weekly proxy checkin sync failed count:", proxyErrorCount);
+    window.showToast?.("报告已保存，但有 " + proxyErrorCount + " 项成员或占位记录未能同步，请检查后重试。", "部分保存", "error");
   }
-
   return savedItems;
 }
 
@@ -269,28 +324,38 @@ async function loadWeeklyReportItems(sb, reportId){
   return data || [];
 }
 
-async function deleteWeeklyReportItems(sb, reportId){
-  const { error } = await sb
-    .from("weekly_report_items")
-    .delete()
-    .eq("report_id", reportId);
-
-  if(error){
-    console.error("delete weekly items error:", error);
-  }
-}
-
-async function deleteProxyCheckinsForReport(sb, reportId){
-  const { error } = await sb
+async function syncProxyCheckinsForItem(sb, options){
+  let errorCount = 0;
+  const desiredDates = new Set(options.dates || []);
+  const { data: existing, error: readError } = await sb
     .from("checkins")
-    .delete()
+    .select("id,created_at")
     .eq("source", "weekly_report")
-    .eq("weekly_report_id", reportId)
+    .eq("weekly_report_id", options.reportId)
+    .eq("weekly_report_item_id", options.itemId)
+    .is("user_id", null)
     .is("claimed_at", null);
 
-  if(error){
-    console.error("delete proxy checkins error:", error);
+  if(readError){
+    console.error("load weekly proxy rows error:", readError);
+    return {successCount:0,errorCount:1};
   }
+
+  const staleIds = (existing || [])
+    .filter(row => !desiredDates.has(String(row.created_at || "").slice(0,10)))
+    .map(row => row.id);
+
+  if(staleIds.length){
+    const {error} = await sb.from("checkins").delete().in("id", staleIds);
+    if(error){
+      console.error("remove stale weekly proxy rows error:", error);
+      errorCount++;
+    }
+  }
+
+  const created = await createProxyCheckinsForItem(sb, options);
+  errorCount += created.errorCount;
+  return {successCount:created.successCount,errorCount};
 }
 
 async function createProxyCheckinsForItem(sb, options){

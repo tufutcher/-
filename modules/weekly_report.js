@@ -6,6 +6,7 @@ import {
 
 import { openWeeklyEditor } from "./weekly_editor.js";
 import { openWeeklyXpOverview } from "./weekly_xp.js";
+import { isDrawclubOwner } from "../api/admin_security.js";
 
 let weeklyReportsCache = [];
 
@@ -113,6 +114,7 @@ async function renderWeeklyReportList(){
     return;
   }
 
+  const owner = isDrawclubOwner();
   list.innerHTML = weeklyReportsCache.map(report => {
     const count = report.weekly_report_items?.length || 0;
 
@@ -132,12 +134,7 @@ async function renderWeeklyReportList(){
       编辑
     </button>
 
-    <button
-      data-weekly-delete="${report.id}"
-      type="button"
-    >
-      删除
-    </button>
+    ${owner ? `<button data-weekly-delete="${report.id}" type="button">删除</button>` : ""}
   </div>
 
 </div>

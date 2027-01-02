@@ -12,6 +12,7 @@ import {
   setPosterEventFontSize
 } from "./weekly_poster.js";
 import { DEFAULT_CHALLENGE_XP, getChallengeXpForDate, normalizeChallengeXp, getReflectionDates } from "./xp_rules.js";
+import { isDrawclubOwner } from "../api/admin_security.js";
 
 let editorColumns = 9;
 let editorNameFont = 28;
@@ -519,6 +520,7 @@ function renderEditorMembers(report){
 
   sortItems(report);
   const items = report.weekly_report_items || [];
+  const owner = isDrawclubOwner();
   // Consolidate the legacy category before any edits so toggling cannot revive it.
   for(const item of items){
     item.reflection_dates = getReflectionDates(item);
@@ -534,7 +536,7 @@ function renderEditorMembers(report){
 <div class="editor-member-card">
   <div class="editor-member-title">
     <strong>${escapeHtml(item.display_name || "匿名")}</strong>
-    <button class="editor-remove-member" data-index="${index}" type="button">删除</button>
+    ${owner ? `<button class="editor-remove-member" data-index="${index}" type="button">删除</button>` : ""}
   </div>
 
   <div class="weekly-xp-compact-entry">
@@ -628,6 +630,7 @@ function refreshXpDateCell(cell, item, date, report){
 }
 
 function bindEditorMemberEvents(report){
+  if(!isDrawclubOwner()) return;
   document.querySelectorAll(".editor-remove-member").forEach(btn => {
     btn.onclick = () => {
       report.weekly_report_items.splice(Number(btn.dataset.index), 1);

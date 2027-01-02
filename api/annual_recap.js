@@ -1,3 +1,4 @@
+import { requireOwnerPassword } from "./admin_security.js";
 // Read all pages rather than relying on the default Supabase 1000-row limit.
 async function pages(sb,table,columns="*"){
   const result=[];
@@ -38,24 +39,11 @@ export async function previewAnnualMemberPurge(sb,key){
   return data;
 }
 export async function purgeAnnualMember(sb,plan){
+  if(!await requireOwnerPassword(sb,"清理成员全部年份的网站记录"))throw new Error("已取消清理，未删除任何记录");
   const {data,error}=await sb.rpc("admin_purge_annual_member",{p_key:plan.key,p_expected:plan});
   if(error)throw new Error(error.message);
   if(!data||data.key!==plan.key)throw new Error("清理结果无法确认，请刷新核对数据库");
-  // Storage is deliberately handled after the atomic public-table deletion.
-  // Failure to remove a physical file must not misreport the committed DB deletion.
-  const warnings=[];
-  for(const [bucket,paths] of [["art",data.art_paths],["avatars",data.avatar_paths]]){
-    const unique=[...new Set((Array.isArray(paths)?paths:[]).filter(Boolean))];
-    for(let i=0;i<unique.length;i+=100){
-      const batch=unique.slice(i,i+100);
-      try{
-        const result=await sb.storage.from(bucket).remove(batch);
-        if(result.error)throw new Error(result.error.message);
-        const removed=new Set((result.data||[]).map(x=>x.name));
-        const missing=batch.filter(path=>!removed.has(path));
-        if(missing.length)warnings.push(bucket+"：未确认删除 "+missing.join("、"));
-      }catch(e){warnings.push(bucket+"："+e.message+"；待核对文件："+batch.join("、"));}
-    }
-  }
-  return {...data,warnings};
+  // Storage objects are retained; the recycle-bin rows keep their original paths for recovery.
+  const retainedFileCount=[...(data.art_paths||[]),...(data.avatar_paths||[])].filter(Boolean).length;
+  return {...data,warnings:[],retained_file_count:retainedFileCount};
 }

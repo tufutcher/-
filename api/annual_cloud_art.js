@@ -71,6 +71,7 @@ export async function writeCloudArt(sb,d,side,item,{onlyMissing=false,expectedRe
     throw new Error(response.error.code==="40001"?"其他管理员已修改此作品，请刷新后重试":missingSchema(response.error)?migrationMessage:response.error.message);
   }
   if(!response.data?.row)throw new Error("保存结果未确认，请刷新作品核对");
-  const warning=await removeUnreferenced(storage,response.data.previous_path);
+  // Keep the previous immutable object: the database audit/recycle snapshot points to it.
+  const warning=response.data.previous_path?"旧版本图片已保留，可在操作记录 / 回收站中恢复。":"";
   return {item:item?{...item,cloud:true,revision:response.data.row.revision}:null,revision:response.data.row.revision,warning};
 }
