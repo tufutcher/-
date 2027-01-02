@@ -290,11 +290,11 @@ export async function openAnnualRecapForProfile(profile,year=defaultYear()){
     await openPreview(build(selected),{yearChange:build,yearOptionsHtml:yearOptions(roster,selected)});
   }catch(e){notify("无法打开年度回顾："+e.message);}
 }
-export async function openAnnualRecapManager(initialYear=defaultYear()){
+export async function openAnnualRecapManager(initialYear=defaultYear(),{mount=null}={}){
   if(!window.state?.profile?.is_admin){notify("请使用管理员账号打开年度回顾管理");return;}
   try{await ensureCss();}catch(e){notify(e.message);return;}
   const existing=document.getElementById("annual-recap-manager");if(existing)return;
-  const modal=document.createElement("div");modal.id="annual-recap-manager";modal.className="ar-overlay";
+  const modal=document.createElement("section");modal.id="annual-recap-manager";modal.className=mount?"ar-embedded-manager":"ar-overlay";
   modal.innerHTML='<div class="ar-dialog"><div class="ar-toolbar"><h2>年度回顾管理</h2><div class="ar-tools"><button id="ar-refresh-shared" type="button">刷新共享数据</button><button id="ar-badge-wall" type="button">年度徽章墙</button><button id="ar-manager-close" type="button">关闭</button></div></div>'+
     '<div class="ar-tools"><label>回顾年份 <select id="ar-year"></select></label><label>全群统计起点 <input id="ar-start" type="date" title="2026年3月30日为最早可统计日期；此前记录不计入年度统计"></label><button id="ar-save" class="ar-primary" type="button">保存日期设置</button></div>'+
     '<section class="ar-eligibility"><div class="ar-eligibility-head"><strong>年报资格门槛</strong><span id="ar-rule-save-note">按年份保存在当前浏览器</span></div>'+
@@ -313,7 +313,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
     '<div id="ar-selection-note" class="ar-selection-note" aria-live="polite"></div>'+
     '<progress class="ar-progress" id="ar-progress" value="0" max="1" hidden></progress><div class="ar-status" id="ar-status" role="status">正在读取历年记录…</div>'+
     '<div class="ar-table-wrap"><table class="ar-table"><thead><tr><th>选择</th><th>成员 / 点击预览</th><th>入群日期</th><th>打卡</th><th>活跃月</th><th>年报资格</th><th>反思</th><th>挑战</th><th>经验值</th><th>成就</th><th>首次作品</th><th>末次作品</th><th>操作</th></tr></thead><tbody id="ar-rows"></tbody></table></div><input type="file" id="ar-list-art-file" accept="image/*" hidden></div>';
-  document.body.appendChild(modal);
+  (mount||document.body).appendChild(modal);
   const $=id=>modal.querySelector("#"+id);
   let source=null,roster=[],year=validYear(Number(initialYear))?Number(initialYear):defaultYear(),selected=new Set(),changed=new Map(),startDirty=false,busy=false,failed=[],closed=false;
   let start="",originalStart="",inferredStart="";
@@ -432,7 +432,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
     closed=true;clearArtCache();modal.remove();
   }
   $("ar-manager-close").onclick=close;
-  modal.onclick=e=>{if(e.target===modal)close();};
+  if(mount){$("ar-manager-close").textContent="返回工作台";}else modal.onclick=e=>{if(e.target===modal)close();};
   function dataFor(member){return annualMemberData(member,year,{statsStart:start||inferredStart});}
   function rows(){return roster.map(dataFor);}
   function protectedMember(member){
