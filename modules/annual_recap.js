@@ -453,7 +453,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
       const plan=await previewAnnualMemberPurge(window.__sb,member.key);
       const message="将把「"+member.name+"」的所有年份网站记录移入回收站：\n\n"+
         "成员档案 "+plan.members.length+" 条、个人资料 "+plan.profiles.length+" 条\n"+
-        "打卡 "+plan.checkins.length+" 条、周报成员记录 "+plan.items.length+" 条、作品图片 "+plan.images.length+" 张。\n\n"+
+        "打卡 "+plan.checkins.length+" 条、每日活动 "+(plan.activities?.length||0)+" 条、历史周报成员记录 "+plan.items.length+" 条、作品图片 "+plan.images.length+" 张。\n\n"+
         "相关经验值和徽章将重新计算；不会删除整份周报或 Supabase Authentication 登录账号。数据可在 30 天内恢复。";
       // Native confirmation is above the annual overlay and cannot be obscured.
       if(!window.confirm(message)){showReady();return;}

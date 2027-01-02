@@ -75,8 +75,8 @@ export async function openWeeklyEditor(report){
 <div class="weekly-editor-layout">
   <aside class="weekly-editor-sidebar">
     <div class="weekly-editor-sidebar-head">
-      <h2>编辑内容</h2>
-      <p>切换编辑成员或本期事件。</p>
+      <h2>历史海报编辑</h2>
+      <p>此处仅编辑海报档案，不会影响每日活动、积分或排行榜。</p>
     </div>
 
     <div class="weekly-editor-panel-switch">
@@ -362,7 +362,7 @@ async function saveEditorReport(report, modal, save){
     clearDraft(session.userId,report.id);
     renderEditorEvents(report,modal);renderEditorMembers(report);renderEditorPoster(report);
     session.baseline=JSON.stringify(report);
-    setText("editor-draft-status","云端保存成功");
+    setText("editor-draft-status","海报档案保存成功 · 不影响统计");
     window.showToast?.("报告保存成功","完成","success");
   }catch(e){
     if(e.conflict){session.pending=null;session.conflict=true}else if(e.definite){session.pending=null}

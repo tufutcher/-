@@ -5,7 +5,8 @@ const TABLE_LABELS = {
   members: "成员档案",
   checkins: "打卡记录",
   checkin_images: "作品图片记录",
-  weekly_reports: "周报",
+  daily_activities: "每日活动",
+  weekly_reports: "历史海报",
   weekly_report_items: "周报成员记录",
   annual_recap_art: "年度回顾配图",
   annual_recap_settings: "年度回顾设置"

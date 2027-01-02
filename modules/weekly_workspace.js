@@ -1,8 +1,9 @@
-import {isDrawclubAdmin, isDrawclubOwner, requireOwnerPassword} from "../api/admin_security.js";
-import {getChallengeXpForDate, getReflectionDates, DEFAULT_CHALLENGE_XP} from "./xp_rules.js";
-import {clone,dateRange,blankItem,hasActivity,setActivity,rangeCells,itemKey,hasData,savePayload,loadWeeklyWorkspace,commitWeeklyWorkspace,workspaceReport,readDraft,writeDraft,clearDraft,downloadDraft,cellText,parseGridPaste} from "../api/weekly_workspace.js";
-import {findOrCreateMember,createWeeklyReport} from "../api/weekly_report.js";
+import {isDrawclubAdmin} from "../api/admin_security.js";
+import {getChallengeXpForDate,getReflectionDates,DEFAULT_CHALLENGE_XP} from "./xp_rules.js";
+import {clone,dateRange,blankItem,hasActivity,setActivity,rangeCells,itemKey,downloadDraft,cellText,parseGridPaste} from "../api/weekly_workspace.js";
+import {dayKey,dailyReport,dailyPayload,loadDailyWorkspace,commitDailyWorkspace,readDailyDraft,writeDailyDraft,clearDailyDraft,listOldWeeklyDrafts,listDailyDrafts} from "../api/daily_activity.js";
 import {annualDay,annualWeek,addAnnualDays} from "./annual_recap_data.js";
+import {memberInitial,sortMembers,indexLetters,allowsIndexKey} from "./member_index.js";
 
 const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;");
 const toast=(message,type="error")=>window.showToast?.(message,type==="error"?"未完成":"完成",type);
@@ -11,62 +12,45 @@ const shortDay=d=>d.slice(5);
 const weekdays=["日","一","二","三","四","五","六"];
 const weekDay=d=>weekdays[new Date(d+"T00:00:00Z").getUTCDay()];
 
-export async function openWeeklyWorkspaceList(host){
-  const sb=window.__sb;
-  host.innerHTML='<div class="dc-pagehead"><div><h2>创作数据录入</h2><p>从已有报告继续统计，或建立新的日期区间。</p></div><button class="dc-primary" data-new>＋ 创建报告</button></div><div class="dc-new-report" hidden><label>开始 <input type="date" data-start></label><label>结束 <input type="date" data-end></label><button data-create>创建并录入</button><button data-cancel>取消</button></div><div data-list>正在读取…</div>';
-  const list=host.querySelector("[data-list]"),form=host.querySelector(".dc-new-report");
-  const today=annualDay(new Date()),start=annualWeek(today);
-  form.querySelector("[data-start]").value=start;form.querySelector("[data-end]").value=addAnnualDays(start,6);
-  host.querySelector("[data-new]").onclick=()=>{form.hidden=!form.hidden};
-  form.querySelector("[data-cancel]").onclick=()=>{form.hidden=true};
-  form.querySelector("[data-create]").onclick=async e=>{
-    const a=form.querySelector("[data-start]").value,b=form.querySelector("[data-end]").value;
-    if(!dateRange(a,b).length){toast("请选择有效日期范围（最长366天）");return}
-    const overlaps=reports.filter(r=>r.start_date<=b&&r.end_date>=a);
-    if(overlaps.length&&!await confirmAction("日期重叠","新报告与已有 "+overlaps.length+" 份报告重叠。请优先继续已有报告；是否仍需创建？"))return;
-    e.target.disabled=true;
-    try{
-      const result=await createWeeklyReport(sb,{title:"创作记录 "+a+" 至 "+b,start_date:a,end_date:b,challenge_xp:5});
-      if(result.error||!result.data)throw new Error(result.error?.message||"创建失败");
-      await openWeeklyWorkspace(host,result.data.id);
-    }catch(error){toast(error.message);e.target.disabled=false}
-  };
-  let reports=[];
-  try{
-    // This view deliberately does not load every historical member record.
-    for(let offset=0;;offset+=500){
-      const {data,error}=await sb.from("weekly_reports").select("id,title,start_date,end_date").order("start_date",{ascending:false}).order("id").range(offset,offset+499);
-      if(error)throw new Error(error.message);reports.push(...(data||[]));if((data||[]).length<500)break;
-    }
-    const userId=window.state?.user?.id||"";
-    list.innerHTML=reports.map(r=>'<div class="dc-report-row"><div><strong>'+esc(r.title)+'</strong><small>'+esc(r.start_date)+' — '+esc(r.end_date)+(readDraft(userId,r.id)?" · 本机草稿":"")+'</small></div><button data-report="'+esc(r.id)+'">继续录入</button></div>').join("")||'<p class="dc-empty">尚无报告。创建一份开始统计。</p>';
-    list.onclick=e=>{const btn=e.target.closest("[data-report]");if(btn)openWeeklyWorkspace(host,btn.dataset.report)};
-  }catch(error){list.textContent="读取失败："+error.message}
+export function currentRange(mode="week",today=annualDay(new Date())){
+  if(mode==="month"){const start=today.slice(0,7)+"-01",d=new Date(start+"T00:00:00Z");d.setUTCMonth(d.getUTCMonth()+1);return [start,addAnnualDays(d.toISOString().slice(0,10),-1)]}
+  const start=annualWeek(today);return [start,addAnnualDays(start,6)];
 }
-
-export async function openWeeklyWorkspace(host,reportId){
+export function shiftedRange(start,end,mode,step){
+  if(mode==="month"){
+    const d=new Date(start+"T00:00:00Z");d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+step);
+    return currentRange("month",d.toISOString().slice(0,10));
+  }
+  const n=mode==="week"?7:dateRange(start,end).length;
+  return [addAnnualDays(start,n*step),addAnnualDays(end,n*step)];
+}
+export async function openDailyWorkspace(host,start,end,mode="week"){
   if(!isDrawclubAdmin())return toast("需要管理员权限");
+  if(!start||!end)[start,end]=currentRange(mode);
+  if(!dateRange(start,end).length)return toast("请选择有效日期范围（最长366天）");
+  host.dailyCleanup?.();
   const sb=window.__sb,userId=window.state?.user?.id||"";
   if(!userId)return toast("请重新登录");
-  host.innerHTML='<div class="dc-pagehead"><h2>数据录入</h2><button data-back>返回列表</button></div><p data-loading>正在加载完整报告…</p>';
-  host.querySelector("[data-back]").onclick=()=>openWeeklyWorkspaceList(host);
+  const reportId=dayKey(start,end),loadId=crypto.randomUUID();host.dataset.dailyLoad=loadId;
+  host.innerHTML='<div class="dc-pagehead"><h2>创作数据录入</h2></div><p data-loading>正在读取 '+esc(start)+' — '+esc(end)+'…</p>';
   let snapshot;
-  try{snapshot=await loadWeeklyWorkspace(sb,reportId)}catch(e){if(host.querySelector("[data-loading]"))host.querySelector("[data-loading]").textContent=e.message;return}
-  if(!host.isConnected||!host.querySelector("[data-loading]"))return;
-  let report=workspaceReport(snapshot),version=snapshot.version,removeIds=[],pending=null,dirty=false,busy=false,anchor=null,undo=[],view=innerWidth<700?"member":"table",query="",selected="",conflict=false;
-  const saved=readDraft(userId,reportId);
-  if(saved){report=clone(saved.report);version=saved.version;removeIds=saved.removeIds||[];pending=saved.pending||null;dirty=true;conflict=version!==snapshot.version&&!pending}
+  try{snapshot=await loadDailyWorkspace(sb,start,end)}catch(e){if(host.dataset.dailyLoad===loadId&&host.querySelector("[data-loading]"))host.querySelector("[data-loading]").textContent=e.message;return}
+  if(!host.isConnected||host.dataset.dailyLoad!==loadId||!host.querySelector("[data-loading]"))return;
+  let report=dailyReport(snapshot),version=snapshot.version,baseRows=snapshot.rows,pending=null,dirty=false,busy=false,anchor=null,undo=[],view=innerWidth<700||dateRange(start,end).length>31?"member":"table",query="",selected="",conflict=false;
+  const saved=readDailyDraft(userId,start,end);
+  if(saved){report=clone(saved.report);version=saved.version;baseRows=saved.baseRows||snapshot.rows;pending=saved.pending||null;dirty=true;conflict=version!==snapshot.version&&!pending}
   function addRoster(){
-    const list=report.weekly_report_items|| (report.weekly_report_items=[]),known=new Set([...list,...snapshot.items.filter(i=>removeIds.includes(i.id))].map(i=>i.member_id).filter(Boolean));
-    for(const m of snapshot.members||[])if(!known.has(m.id))list.push(blankItem(m,list.length));
+    // Only actual members appear in the editable grid. Preserve older orphan records in statistics separately.
+    const existing=new Map((report.weekly_report_items||[]).map(i=>[i.member_id,i]));
+    report.weekly_report_items=(snapshot.members||[]).map((m,i)=>({...blankItem(m,i),...(existing.get(m.id)||{}),display_name:m.display_name}));
   }
   addRoster();
   const period=()=>dateRange(report.start_date,report.end_date);
   const getItems=()=>report.weekly_report_items;
-  const filtered=()=>getItems().filter(item=>String(item.display_name||"").toLowerCase().includes(query.toLowerCase()));
+  const filtered=()=>sortMembers(getItems().filter(item=>String(item.display_name||"").toLowerCase().includes(query.toLowerCase())));
   const byKey=key=>getItems().find(i=>itemKey(i)===key);
-  const stateData=()=>({report,version,removeIds,pending});
-  function persist(){dirty=true;const ok=writeDraft(userId,reportId,stateData());status(ok?(pending?"本机草稿已保存 · 待确认提交":"本机草稿已保存"):"浏览器存储不可用，请立即导出草稿",!ok);return ok}
+  const stateData=()=>({report,version,baseRows,pending});
+  function persist(){dirty=true;const ok=writeDailyDraft(userId,start,end,stateData());status(ok?(pending?"本机草稿已保存 · 待确认提交":"本机草稿已保存"):"浏览器存储不可用，请立即导出草稿",!ok);return ok}
   function status(text,warning=false){const e=host.querySelector("[data-status]");if(e){e.textContent=text;e.classList.toggle("dc-warning",warning)}}
   function recordUndo(){undo.push(clone(report));if(undo.length>30)undo.shift()}
   function canEdit(){return !busy&&!pending&&!conflict}
@@ -84,42 +68,72 @@ export async function openWeeklyWorkspace(host,reportId){
     const root=host.querySelector("[data-grid]");if(!root)return;
     websiteDays=new Set((snapshot.website_days||[]).map(x=>x.member_id+"|"+x.day));
     const rows=filtered(),days=period(),prev=root.querySelector(".dc-grid-scroll"),scrollLeft=prev?.scrollLeft||0,scrollTop=prev?.scrollTop||0;
+    const activeLetters=new Set(rows.map(i=>memberInitial(i.display_name)));
+    const index=host.querySelector("[data-index]");
+    index.innerHTML=indexLetters.map(l=>'<button type="button" data-letter="'+l+'" '+(!activeLetters.has(l)?'disabled':'')+'>'+l+'</button>').join("");
     const totals=rows.reduce((a,i)=>{const s=summary(i);return {draw:a.draw+s.draw,reflect:a.reflect+s.reflect,challenge:a.challenge+s.challenge,xp:a.xp+s.xp}},{draw:0,reflect:0,challenge:0,xp:0});
     const importButton=host.querySelector("[data-import-web]");
     if(importButton)importButton.textContent="合并网站打卡 ("+(snapshot.website_days||[]).filter(d=>getItems().some(i=>i.member_id===d.member_id&&!hasActivity(i,d.day,"draw"))).length+")";
     host.querySelector("[data-totals]").textContent=rows.length+" 人 · 打卡 "+totals.draw+" · 反思 "+totals.reflect+" · 挑战 "+totals.challenge+" · "+totals.xp+" XP";
     if(view==="table"){
-      root.innerHTML='<div class="dc-grid-scroll"><table class="dc-grid"><thead><tr><th class="dc-sticky">成员</th>'+days.map(d=>'<th><span>'+shortDay(d)+'</span><small>周'+weekDay(d)+'</small></th>').join("")+'<th>打卡 / 反思 / 挑战</th><th>XP</th></tr></thead><tbody>'+rows.map(item=>{const s=summary(item);return '<tr><th class="dc-sticky"><button class="dc-member-link" data-person="'+esc(itemKey(item))+'">'+esc(item.display_name)+'</button></th>'+days.map(d=>'<td>'+dateCell(item,d)+'</td>').join("")+'<td class="dc-count">'+s.draw+' / '+s.reflect+' / '+s.challenge+'</td><td class="dc-xp-total">'+s.xp+'</td></tr>'}).join("")+'</tbody></table></div>';
+      root.innerHTML='<div class="dc-grid-scroll"><table class="dc-grid"><thead><tr><th class="dc-sticky">成员</th>'+days.map(d=>'<th><span>'+shortDay(d)+'</span><small>周'+weekDay(d)+'</small></th>').join("")+'<th>打卡 / 反思 / 挑战</th><th>XP</th></tr></thead><tbody>'+rows.map(item=>{const s=summary(item);return '<tr class="'+(s.draw||s.reflect||s.challenge?'':'dc-inactive')+'" data-initial="'+memberInitial(item.display_name)+'"><th class="dc-sticky"><button class="dc-member-link" data-person="'+esc(itemKey(item))+'"><small class="dc-initial">'+memberInitial(item.display_name)+'</small>'+esc(item.display_name)+'</button></th>'+days.map(d=>'<td>'+dateCell(item,d)+'</td>').join("")+'<td class="dc-count">'+s.draw+' / '+s.reflect+' / '+s.challenge+'</td><td class="dc-xp-total">'+s.xp+'</td></tr>'}).join("")+'</tbody></table></div>';
       const box=root.querySelector(".dc-grid-scroll");box.scrollLeft=scrollLeft;box.scrollTop=scrollTop;
     }else{
       if(!rows.some(i=>itemKey(i)===selected))selected=rows[0]?itemKey(rows[0]):"";
       const item=byKey(selected),s=item?summary(item):null;
-      root.innerHTML='<div class="dc-person-head"><label>成员 <select data-person-select>'+rows.map(i=>'<option value="'+esc(itemKey(i))+'" '+(itemKey(i)===selected?'selected':'')+'>'+esc(i.display_name)+'</option>').join("")+'</select></label>'+(s?'<strong>'+s.xp+' XP · '+s.draw+' 打卡 / '+s.reflect+' 反思 / '+s.challenge+' 挑战</strong>':'')+'</div><div class="dc-person-days">'+(item?days.map(d=>dateCell(item,d)).join(""):"暂无成员")+'</div>';
+      root.innerHTML='<div class="dc-person-head '+(s&&!s.draw&&!s.reflect&&!s.challenge?'dc-person-inactive':'')+'"><label>成员 <select data-person-select>'+rows.map(i=>'<option value="'+esc(itemKey(i))+'" '+(itemKey(i)===selected?'selected':'')+'>'+esc(i.display_name)+'</option>').join("")+'</select></label>'+(s?'<strong>'+s.xp+' XP · '+s.draw+' 打卡 / '+s.reflect+' 反思 / '+s.challenge+' 挑战</strong>':'')+'</div><div class="dc-person-days">'+(item?days.map(d=>dateCell(item,d)).join(""):"暂无成员")+'</div>';
     }
     if(!days.length)root.innerHTML='<p class="dc-empty">日期范围无效或超过366天。</p>';
     host.querySelector("[data-undo]").disabled=!undo.length||!canEdit();
     host.querySelector("[data-save]").disabled=busy||conflict;
-    for(const el of host.querySelectorAll("[data-cell],[data-points],[data-import-web],[data-add-member],[data-apply-paste]"))el.disabled=!canEdit();
+    for(const el of host.querySelectorAll("[data-cell],[data-points],[data-import-web],[data-apply-paste]"))el.disabled=!canEdit();
     host.querySelector("[data-save]").textContent=busy?"提交中…":pending?"重试同一次提交":"保存全部";
     host.querySelector("[data-view]").textContent=view==="table"?"成员视图":"表格视图";
+    for(const el of host.querySelectorAll("[data-period],[data-date-step],[data-range-apply],[data-draft-jump]"))el.disabled=busy;
+  }
+  async function navigate(a,b,nextMode){
+    if(busy)return;
+    if(!dateRange(a,b).length)return toast("日期范围无效，最长366天");
+    if(dirty&&!persist()){if(!await confirmAction("草稿未写入本机","请先导出草稿。仍然切换日期？"))return}
+    openDailyWorkspace(host,a,b,nextMode);
+  }
+  function jumpInitial(letter){
+    const row=filtered().find(i=>memberInitial(i.display_name)===letter);if(!row)return;
+    anchor=null;
+    if(view==="member"){selected=itemKey(row);renderGrid()}
+    else{
+      const box=host.querySelector(".dc-grid-scroll"),tr=[...host.querySelectorAll("tr[data-initial]")].find(t=>t.dataset.initial===letter);
+      if(box&&tr)box.scrollTop+=tr.getBoundingClientRect().top-box.getBoundingClientRect().top-(box.querySelector("thead")?.getBoundingClientRect().height||0);
+    }
+    host.tabIndex=-1;host.focus({preventScroll:true});
   }
   function render(){
-    host.innerHTML='<div class="dc-pagehead"><div><h2>'+esc(report.title||"创作数据录入")+'</h2><p>'+esc(report.start_date)+' — '+esc(report.end_date)+'</p></div><button data-back>返回列表</button></div><div class="dc-toolbar"><input type="search" data-search placeholder="搜索成员" value="'+esc(query)+'"><button data-view>成员视图</button><button data-add-member>＋ 新成员</button><button data-import-web>合并网站打卡</button><button data-paste>粘贴表格 / 复制数据</button><button data-undo>撤销 ⌘Z</button><button data-export>导出草稿</button><button data-reload>放弃草稿 / 刷新</button></div><p class="dc-help">点击日期、反、挑分别切换。先点起点，再 Shift + 点击终点；同一成员连续日期或同一日期连续成员都会按起点状态批量修改。带描边日期为网站已有打卡。</p><div class="dc-import" data-import hidden><p>首行：成员 + 日期列（YYYY-MM-DD）。使用 D（打卡）、R（反思）、C:5（挑战），组合 D+R+C:5；- 清空本格，空白保留。须与现有成员名称完全匹配。</p><button data-copy-template>复制当前表格</button><textarea data-paste-input rows="5" placeholder="在这里粘贴 Excel / 腾讯文档的制表符表格"></textarea><button data-apply-paste>检查并应用</button><button data-cancel-paste>取消</button></div><div data-totals class="dc-totals"></div><div data-grid></div><div class="dc-savebar"><span data-status role="status"></span><button class="dc-primary" data-save>保存全部</button></div>';
+    const oldDrafts=listOldWeeklyDrafts(userId),otherDrafts=listDailyDrafts(userId).filter(d=>d.report.id!==reportId);
+    const legacyCount=(snapshot.rows||[]).filter(r=>!r.member_id&&(r.draw||r.reflect||r.challenge_xp!==null)).length;
+    host.innerHTML='<div class="dc-pagehead"><div><h2>创作数据录入</h2><p>同一成员同一天只有一份活动记录</p></div></div>'+
+      '<div class="dc-period-toolbar"><div class="dc-period-tabs"><button data-period="week" class="'+(mode==="week"?'active':'')+'">本周</button><button data-period="month" class="'+(mode==="month"?'active':'')+'">本月</button><button data-period="custom" class="'+(mode==="custom"?'active':'')+'">自定义</button></div><div class="dc-period-dates"><button data-date-step="-1" aria-label="上一时间段">‹</button><strong>'+esc(start)+' — '+esc(end)+'</strong><button data-date-step="1" aria-label="下一时间段">›</button></div></div>'+
+      '<div class="dc-new-report" data-custom '+(mode==="custom"?'':'hidden')+'><label>开始 <input type="date" data-start value="'+esc(start)+'"></label><label>结束 <input type="date" data-end value="'+esc(end)+'"></label><button data-range-apply>读取日期范围</button></div>'+
+      (otherDrafts.length?'<div class="dc-draft-list"><label>其他本机草稿 <select data-draft-select>'+otherDrafts.map(d=>'<option value="'+esc(d.report.start_date+'|'+d.report.end_date)+'">'+esc(d.report.start_date)+' — '+esc(d.report.end_date)+'</option>').join("")+'</select></label><button data-draft-jump>继续草稿</button></div>':'')+
+      (oldDrafts.length?'<p class="dc-help dc-warning">发现 '+oldDrafts.length+' 份旧周报本机草稿，未自动迁移未提交的编辑。<button data-old-export>导出旧草稿</button> 可在历史海报档案查看，再将需要的日期复制到这里。</p>':'')+
+      (legacyCount?'<p class="dc-help">本期另有 '+legacyCount+' 条未绑定名册的历史日期记录，仍保留在统计中，暂不在录入表中编辑。</p>':'')+
+      '<div class="dc-toolbar"><input type="search" data-search placeholder="搜索成员" value="'+esc(query)+'"><button data-view>成员视图</button><button data-import-web>合并网站打卡</button><button data-paste>粘贴表格 / 复制数据</button><button data-undo>撤销 ⌘Z</button><button data-export>导出草稿</button><button data-reload>放弃草稿 / 刷新</button></div><div class="dc-alpha-index" data-index aria-label="成员首字母索引"></div><p class="dc-help">点击日期、反、挑分别切换；Shift 连选，英文键 A–Z 跳转姓名首字母。灰色行仍可录入，带描边为网站已有正式打卡。</p><div class="dc-import" data-import hidden><p>首行：成员 + 日期列（YYYY-MM-DD）。使用 D（打卡）、R（反思）、C:5（挑战），组合 D+R+C:5；- 清空本格，空白保留。须与现有成员名称完全匹配。</p><button data-copy-template>复制当前表格</button><textarea data-paste-input rows="5" placeholder="在这里粘贴 Excel / 腾讯文档的制表符表格"></textarea><button data-apply-paste>检查并应用</button><button data-cancel-paste>取消</button></div><div data-totals class="dc-totals"></div><div data-grid></div><div class="dc-savebar"><span data-status role="status"></span><button class="dc-primary" data-save>保存全部</button></div>';
+    host.querySelectorAll("[data-period]").forEach(btn=>btn.onclick=()=>{
+      const type=btn.dataset.period;
+      if(type==="custom"){host.querySelector("[data-custom]").hidden=false;return}
+      const [a,b]=currentRange(type);navigate(a,b,type)
+    });
+    host.querySelectorAll("[data-date-step]").forEach(btn=>btn.onclick=()=>{const [a,b]=shiftedRange(start,end,mode,Number(btn.dataset.dateStep));navigate(a,b,mode)});
+    host.querySelector("[data-range-apply]").onclick=()=>navigate(host.querySelector("[data-start]").value,host.querySelector("[data-end]").value,"custom");
+    host.querySelector("[data-draft-jump]")?.addEventListener("click",()=>{const [a,b]=host.querySelector("[data-draft-select]").value.split("|");navigate(a,b,"custom")});
+    host.querySelector("[data-old-export]")?.addEventListener("click",()=>downloadDraft(oldDrafts,"old-weekly-drafts.json"));
+    host.querySelector("[data-index]").onclick=e=>{const btn=e.target.closest("[data-letter]");if(btn)jumpInitial(btn.dataset.letter)};
     renderGrid();
     status(conflict?"云端版本已变化，本机草稿已保留。导出草稿后刷新核对。":pending?"上次提交尚未收到确认，原样重试可防止重复提交。":dirty?"已恢复本机草稿":"云端数据已加载",conflict);
-    host.querySelector("[data-back]").onclick=async()=>{if(busy)return;if(dirty&&!persist()){if(!await confirmAction("草稿未写入本机","请先导出草稿。仍然返回列表？"))return}openWeeklyWorkspaceList(host)};
     host.querySelector("[data-search]").oninput=e=>{query=e.target.value;anchor=null;renderGrid()};
     host.querySelector("[data-view]").onclick=()=>{view=view==="table"?"member":"table";anchor=null;renderGrid()};
     host.querySelector("[data-undo]").onclick=undoLast;
-    host.querySelector("[data-export]").onclick=()=>downloadDraft(stateData(),"weekly-"+reportId+".json");
-    host.querySelector("[data-reload]").onclick=async()=>{if(busy)return;if(!await confirmAction("重新读取云端？","将丢弃本机未提交草稿，请先导出备份。"))return;clearDraft(userId,reportId);openWeeklyWorkspace(host,reportId)};
-    host.querySelector("[data-add-member]").onclick=async()=>{
-      if(!canEdit())return;const name=prompt("新成员昵称");if(!name?.trim())return;
-      if(!await confirmAction("新增成员","将在成员名册中新增或查找「"+name.trim()+"」。"))return;
-      busy=true;renderGrid();
-      try{const member=await findOrCreateMember(sb,name.trim());if(!member)throw new Error("成员创建失败");if(!getItems().some(i=>i.member_id===member.id)){recordUndo();getItems().push(blankItem(member,getItems().length));persist()}}
-      catch(e){toast(e.message)}finally{busy=false;renderGrid()}
-    };
+    host.querySelector("[data-export]").onclick=()=>downloadDraft(stateData(),"daily-"+start+"-"+end+".json");
+    host.querySelector("[data-reload]").onclick=async()=>{if(busy)return;if(!await confirmAction("重新读取云端？","将丢弃本机未提交草稿，请先导出备份。"))return;clearDailyDraft(userId,start,end);openDailyWorkspace(host,start,end,mode)};
     host.querySelector("[data-import-web]").onclick=async()=>{
       if(!canEdit())return;
       const additions=(snapshot.website_days||[]).filter(d=>getItems().some(i=>i.member_id===d.member_id&&!hasActivity(i,d.day,"draw")));
@@ -160,20 +174,26 @@ export async function openWeeklyWorkspace(host,reportId){
       if(!item||!input.value.trim()||!Number.isInteger(n)||n<0||n>1000){toast("单次挑战 XP 必须是 0～1000 的整数");renderGrid();return}
       mutate(()=>{item.challenge_xp_overrides||={};if(n===DEFAULT_CHALLENGE_XP)delete item.challenge_xp_overrides[date];else item.challenge_xp_overrides[date]=n});
     };
-    host.onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&!e.target.matches("input,textarea")){e.preventDefault();undoLast()}};
+    host.dailyCleanup?.();
+    const keyboard=e=>{
+      if(!host.isConnected||host.dataset.dailyLoad!==loadId||document.querySelector(".modal-bg,.ar-overlay"))return;
+      if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&!e.target?.closest?.("input,textarea,select,[contenteditable]")){e.preventDefault();undoLast();return}
+      if(allowsIndexKey(e)){const letter=e.key.toUpperCase();if(filtered().some(i=>memberInitial(i.display_name)===letter)){e.preventDefault();jumpInitial(letter)}}
+    };
+    document.addEventListener("keydown",keyboard);host.dailyCleanup=()=>document.removeEventListener("keydown",keyboard);
     host.querySelector("[data-save]").onclick=save;
   }
   async function save(){
     if(busy||conflict)return;
     if(!period().length)return toast("日期范围不正确");
-    if(removeIds.length){busy=true;renderGrid();let verified=false;try{verified=await requireOwnerPassword(sb,"删除周报成员记录")}finally{busy=false;renderGrid()}if(!verified)return}
-    if(!pending)pending=savePayload(report,version,removeIds);
+    if(!pending)pending=dailyPayload(report,version,baseRows);
+    if(!pending.p_changes.length){pending=null;dirty=false;clearDailyDraft(userId,start,end);return status("没有需要保存的变更")}
     if(!persist()){pending=null;return toast("无法保存本机草稿；请先导出，再检查浏览器存储。")}
     busy=true;renderGrid();status("正在提交数据库事务…");
     try{
-      const result=await commitWeeklyWorkspace(sb,pending);
-      snapshot=result;report=workspaceReport(result);version=result.version;pending=null;removeIds=[];dirty=false;undo=[];anchor=null;conflict=false;
-      clearDraft(userId,reportId);addRoster();if(!host.isConnected)return;render();status("云端保存成功 · "+new Date().toLocaleTimeString());toast("全部数据保存成功","success");
+      const result=await commitDailyWorkspace(sb,pending);
+      snapshot=result;report=dailyReport(result);version=result.version;baseRows=result.rows;pending=null;dirty=false;undo=[];anchor=null;conflict=false;
+      clearDailyDraft(userId,start,end);addRoster();if(!host.isConnected||host.dataset.dailyLoad!==loadId)return;render();status("云端保存成功 · "+new Date().toLocaleTimeString());toast("全部数据保存成功","success");
     }catch(error){
       if(error.conflict){pending=null;conflict=true}else if(error.definite){pending=null}
       // Unknown network/validation errors retain the EXACT request, so retries are idempotent.

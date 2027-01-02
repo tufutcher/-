@@ -1,4 +1,4 @@
-import { loadWeeklyReports } from "../api/weekly_report.js";
+import { loadDailyActivityReports } from "../api/daily_activity.js";
 import { exportXpLeaderboardPng } from "./weekly_xp_export.js";
 import { getChallengeXpForDate, getReflectionDates } from "./xp_rules.js";
 
@@ -82,7 +82,7 @@ export async function openWeeklyXpOverview(initialMode = "month"){
           <div>
             <p class="weekly-xp-eyebrow">CREATIVE PARTICIPATION</p>
             <h2>经验值排行榜</h2>
-            <p>按已保存的周报日期统计；不评价绘画水平，只记录创作参与。</p>
+            <p>按已保存的每日活动统计；不评价绘画水平，只记录创作参与。</p>
           </div>
           <button id="weekly-xp-close" type="button" class="weekly-xp-quiet-button">关闭</button>
         </header>
@@ -374,7 +374,7 @@ export async function openWeeklyXpOverview(initialMode = "month"){
   async function refresh(){
     modal.querySelector("#weekly-xp-poster-wrap").innerHTML = '<p class="weekly-xp-loading">正在读取经验值记录…</p>';
     try{
-      reports = await loadWeeklyReports(window.__sb);
+      reports = await loadDailyActivityReports(window.__sb);
       render();
     }catch(error){
       console.error("load XP report data error:", error);

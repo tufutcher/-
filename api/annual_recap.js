@@ -1,3 +1,4 @@
+import {loadDailyActivityReports} from "./daily_activity.js";
 import { requireOwnerPassword } from "./admin_security.js";
 // Read all pages rather than relying on the default Supabase 1000-row limit.
 async function pages(sb,table,columns="*"){
@@ -10,17 +11,16 @@ async function pages(sb,table,columns="*"){
 }
 export async function loadAnnualRecapSource(sb){
   if(!sb)throw new Error("数据库尚未连接");
-  const [members,profiles,checkins,reports,items,settings]=await Promise.all([
+  const [members,profiles,checkins,reports,settings]=await Promise.all([
     pages(sb,"members"),
     pages(sb,"profiles","*"),
     pages(sb,"checkins","id,user_id,member_id,username,created_at"),
-    pages(sb,"weekly_reports"),
-    pages(sb,"weekly_report_items"),
+    loadDailyActivityReports(sb),
     sb.from("annual_recap_settings").select("year,stats_start")
   ]);
   const schemaReady=!settings.error&&members.every(x=>Object.prototype.hasOwnProperty.call(x,"join_date"))&&profiles.every(x=>Object.prototype.hasOwnProperty.call(x,"join_date"));
   if(settings.error&&!["42P01","PGRST205","PGRST204"].includes(settings.error.code))throw new Error("读取年度设置失败："+settings.error.message);
-  return {members,profiles,checkins,reports,items,settings:settings.data||[],schemaReady};
+  return {members,profiles,checkins,reports,items:reports.flatMap(r=>r.weekly_report_items.map(i=>({...i,report_id:r.id}))),settings:settings.data||[],schemaReady};
 }
 export async function saveAnnualRecapSettings(sb,year,statsStart,changes){
   const {error}=await sb.rpc("save_annual_recap_settings",{p_year:year,p_start:statsStart||null,p_changes:changes});
@@ -35,7 +35,7 @@ export async function previewAnnualMemberPurge(sb,key){
     if(["PGRST202","42883"].includes(error.code))throw new Error("请先在 Supabase SQL Editor 执行 supabase-admin-permissions-migration.sql。");
     throw new Error(error.message);
   }
-  if(!data||data.key!==key||!["members","profiles","checkins","items","images"].every(k=>Array.isArray(data[k])))throw new Error("清理预览返回异常，未执行删除");
+  if(!data||data.key!==key||!["members","profiles","checkins","items","images","activities"].every(k=>Array.isArray(data[k])))throw new Error("清理预览返回异常，未执行删除");
   return data;
 }
 export async function purgeAnnualMember(sb,plan){

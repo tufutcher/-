@@ -76,3 +76,20 @@
  .dc-pagehead{gap:7px;margin-bottom:14px}.dc-person-days{grid-template-columns:repeat(3,minmax(0,1fr))}.dc-grid-scroll{max-height:52vh}
  .dc-member-row,.dc-role-row{flex-wrap:wrap;gap:8px}.dc-member-row>div{flex-basis:100%}.dc-toolbar button,.dc-workspace button{font-size:12px}
 }
+
+/* Date-based workspace: member index and inactive but editable roster rows. */
+.dc-period-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:13px}
+.dc-period-tabs,.dc-period-dates,.dc-draft-list{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dc-period-tabs .active{background:#0caec4;color:white;border-color:#0caec4}
+.dc-period-dates strong{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dc-period-dates button{min-width:34px;font-size:19px;line-height:1}
+.dc-draft-list{margin:0 0 12px;color:#526e78;font-size:13px}
+.dc-alpha-index{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:12px}
+.dc-workspace .dc-alpha-index button{font-size:11px;min-width:27px;min-height:27px;padding:4px 6px;font-weight:650;color:#097789}
+.dc-workspace .dc-alpha-index button:disabled{opacity:.42;cursor:default;color:#829198}
+.dc-grid tr.dc-inactive>th,.dc-grid tr.dc-inactive>td{background:#f2f4f5;color:#849298}
+.dc-grid .dc-inactive .dc-member-link,.dc-grid .dc-inactive .dc-xp-total{color:#849298}
+.dc-inactive .dc-day{background:#edf0f1}
+.dc-initial{margin-right:6px;font-size:10px;color:#8d9ea5}
+.dc-person-inactive{background:#edf0f1;color:#74838a;padding:9px;border-radius:8px}
+.dc-workspace .dc-content:focus{outline:none}

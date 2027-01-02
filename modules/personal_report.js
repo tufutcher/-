@@ -1,3 +1,4 @@
+import {loadDailyActivityReports} from "../api/daily_activity.js";
 // 可编辑、可导出的个人创作月报。独立于个人主页渲染，不修改数据库。
 // 评语和单张名片横图保存在当前浏览器本地。
 import { loadProfileCheckins } from "../api/checkin.js";
@@ -421,7 +422,7 @@ export async function openPersonalAnalysisReport(profile,fallbackCheckins=[],opt
                   .then(result=>result.error?[]:result.data||[])
               : Promise.resolve([]))
           : loadProfileCheckins(sb,profile),
-        sb.from("weekly_reports").select("*,weekly_report_items(*)")
+        profile.member_id?loadDailyActivityReports(sb,{memberId:profile.member_id}).then(data=>({data,error:null}),error=>({data:[],error})):Promise.resolve({data:[],error:null})
       ]);
       checkins=responses[0] || fallbackCheckins;
       const result=responses[1];

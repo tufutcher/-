@@ -152,7 +152,7 @@ export function buildPersonalMonthlyData({profile,checkins=[],reports=[],month=p
       "最长连续打卡 "+current.maxStreak+" 天，最长连续无打卡记录 "+current.longestUnrecorded+" 天。",
     engagement:memberId&&reportsAvailable
       ? "本期记录反思 "+current.reflectDays+" 天；主题挑战 "+current.challengeDays+" 次。"
-      : "个人账号尚未关联周报成员，或周报暂不可读取；反思、挑战和经验值数据不完整。",
+      : "个人账号尚未关联成员名册，或每日活动暂不可读取；反思、挑战和经验值数据不完整。",
     change:"与"+prevMonth+(month===dateNow?"同期":"")+"相比，打卡率"+
       (difference>0?"提高 "+difference:difference<0?"降低 "+Math.abs(difference):"不变")+" 个百分点。"
   };
