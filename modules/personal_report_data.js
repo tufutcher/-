@@ -1,16 +1,17 @@
 // 个人月度创作分析：复用真实打卡、周报经验值与作品归档。
 // 打卡天数合并实际打卡和周报代录，同一天只记一次。
+import { annualDay } from "./annual_recap_data.js";
 import { summarizeXp } from "./weekly_xp.js";
 import { buildArtworksFromCheckins, getArtworkCover } from "./artwork.js";
 
 export function personalDateKey(value){
-  const d = value instanceof Date ? value : new Date(value);
-  if(Number.isNaN(d.getTime())) return "";
-  return [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"), String(d.getDate()).padStart(2,"0")].join("-");
+  const d=value instanceof Date?value:new Date(value);
+  if(Number.isNaN(d.getTime()))return "";
+  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
 }
 
 export function personalMonthKey(date = new Date()){
-  return personalDateKey(date).slice(0,7);
+  return annualDay(date).slice(0,7);
 }
 
 function monthDays(month){
@@ -24,7 +25,7 @@ function previousMonth(month){
 }
 function validDateRange(month, now){
   const daysInMonth=monthDays(month);
-  const today=personalDateKey(now);
+  const today=annualDay(now);
   const maxDay = month === today.slice(0,7)
     ? Math.min(daysInMonth, Number(today.slice(-2))) : daysInMonth;
   return {start:month+"-01",end:month+"-"+String(maxDay).padStart(2,"0"),availableDays:maxDay,daysInMonth};
@@ -33,10 +34,10 @@ function collectPeriod({memberId,checkins,reports,month,endDay,reportsAvailable}
   const start=month+"-01";
   const end=month+"-"+String(endDay).padStart(2,"0");
   const filtered = (checkins || []).filter(item=>{
-    const date = personalDateKey(item.created_at);
+    const date = annualDay(item.created_at);
     return date>=start && date<=end;
   });
-  const drawDays = new Set(filtered.map(c=>personalDateKey(c.created_at)));
+  const drawDays = new Set(filtered.map(c=>annualDay(c.created_at)));
   const summary = memberId && reportsAvailable
     ? summarizeXp(reports || [],start,end).find(p=>String(p.id)===String(memberId)) : null;
   const dateMap = new Map();
@@ -64,7 +65,7 @@ function collectPeriod({memberId,checkins,reports,month,endDay,reportsAvailable}
   }
   const arts = buildArtworksFromCheckins(filtered).map(art=>{
     const cover=getArtworkCover(art);
-    return {id:String(art.id),url:cover?.image_url || "",date:personalDateKey(art.created_at),tags:art.tags||[]};
+    return {id:String(art.id),url:cover?.image_url || "",date:annualDay(art.created_at),tags:art.tags||[]};
   }).filter(art=>art.url);
   const tagCounts = new Map();
   arts.forEach(art=>art.tags.forEach(tag=>{
@@ -131,7 +132,7 @@ export function buildPersonalMonthlyData({profile,checkins=[],reports=[],month=p
   const prevEndDay=month===dateNow
     ?Math.min(range.availableDays,prevRange.daysInMonth)
     :prevRange.daysInMonth;
-  const memberId=profile?.member_id || null;
+  const memberId=profile?.member_id || (profile?.id?"profile:"+profile.id:null);
   const current=collectPeriod({memberId,checkins,reports,month,endDay:range.availableDays,reportsAvailable});
   const previous=collectPeriod({memberId,checkins,reports,month:prevMonth,endDay:prevEndDay,reportsAvailable});
   const rate=range.availableDays?Math.round(current.drawCount/range.availableDays*100):0;

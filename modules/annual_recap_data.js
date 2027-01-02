@@ -52,9 +52,9 @@ export function buildAnnualRoster({members=[],profiles=[],checkins=[],reports=[]
     write(key,c.username,annualDay(c.created_at),d=>{d.checkin=true;});
   }
   for(const item of items){
-    const key=item.member_id?"member:"+item.member_id:"legacy:"+String(item.display_name||item.id);
+    const key=item.member_id?"member:"+item.member_id:item.profile_id?"profile:"+item.profile_id:"legacy:"+String(item.display_name||item.id);
     const name=item.display_name;
-    if(!roster.has(key))ensure(key,{name,targetType:item.member_id?"member":"",targetId:item.member_id||""});
+    if(!roster.has(key))ensure(key,{name,targetType:item.member_id?"member":item.profile_id?"profile":"",targetId:item.member_id||item.profile_id||""});
     for(const date of dateList(item.checkin_dates))write(key,name,date,d=>{d.checkin=true;});
     for(const date of getReflectionDates(item))write(key,name,date,d=>{d.reflection=10;});
     const report=reportById.get(String(item.report_id));

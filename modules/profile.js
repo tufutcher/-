@@ -1,3 +1,4 @@
+import {mountProfileGoals} from "./goals.js";
 import { TAG_CATEGORIES } from "./checkin_modal.js";
 import { state } from "../core/state.js";
 import { renderAdminPanel } from "./admin.js";
@@ -249,6 +250,7 @@ function renderArchiveCard(tagCount, topTags, visibleMine){
         </div>
       </div>
 
+      <section class="cg-panel" data-profile-goals></section>
       <div class="archive-section archive-pie-section">
         <div class="pie-grid archive-pie-grid">
           <div class="pie-panel"><div class="pie-title">内容</div>${pieSvg(tagCount, "内容")}</div>
@@ -559,6 +561,9 @@ export function renderProfile(state, options = {}){
 
 function bindProfileEvents(state, mine, options = {}){
   const readonly = !!options.readonly;
+  const goalHost=document.querySelector("#app [data-profile-goals]");
+  const goalProfile=getProfileByUserId(state,options.userId);
+  if(goalHost&&goalProfile)void mountProfileGoals(goalHost,{profile:goalProfile,readonly,mode:profileDataMode,checkins:mine});
   document.querySelectorAll(".profile-analysis-trigger").forEach(button => {
     button.onclick = () => {
       const target = getProfileByUserId(state, options.userId || state.user?.id);
@@ -645,6 +650,10 @@ export function openReadonlyProfileModal(userId, options={}){
       skipBind: true
     });
 
+    const goalHost=content.querySelector("[data-profile-goals]");
+    const goalProfile=getProfileByUserId(pageState,userId);
+    if(goalProfile?.virtual_member)goalHost.hidden=true;
+    else if(goalHost&&goalProfile)void mountProfileGoals(goalHost,{profile:goalProfile,readonly:true,mode:profileDataMode,checkins:getProfileItems(pageState,userId,{readonly:true})});
     bindReadonlyProfileEvents();
   }
 

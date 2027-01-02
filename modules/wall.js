@@ -1,3 +1,4 @@
+import {mountWallGoals} from "./goals.js";
 import { openReadonlyProfileModal, openReadonlyMemberProfileModal } from "./profile.js";
 import { deleteCheckinWithImages, loadCheckins } from "../api/checkin.js";
 import { openEditModal } from "./edit_modal.js";
@@ -59,6 +60,7 @@ export function renderWall(items, profiles = []){
       <div class="seg" id="wall-seg">
         <span data-m="time" class="${currentMode==='time'?'on':''}">最新</span>
         <span data-m="person" class="${currentMode==='person'?'on':''}">按人分组</span>
+        <span data-m="goals" class="${currentMode==='goals'?'on':''}">目标进度</span>
       </div>
     </div>
 
@@ -177,6 +179,7 @@ function personCardHtml(group){
 }
 
 function renderWallContent(items, mode){
+  if(mode==="goals")return '<section data-wall-goals></section>';
   if(mode === "time"){
     if(!allArtworks.length){
       return `<div class="card empty">还没有人打卡，点右下角"＋"第一个来！</div>`;
@@ -230,6 +233,8 @@ export function bindWallEvents(){
 }
 
 function bindCardClicks(){
+  const goalHost=document.querySelector("[data-wall-goals]");
+  if(goalHost){void mountWallGoals(goalHost,allProfiles,allCheckins,id=>openWallProfile(id));return}
   // 新打卡墙：点作品卡片，打开作品进度详情
   document.querySelectorAll(".artwork-card").forEach(card => {
     card.onclick = () => {

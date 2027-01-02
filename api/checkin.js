@@ -261,34 +261,25 @@ function getStoragePathFromPublicUrl(url, bucket){
   return decodeURIComponent(url.slice(index + marker.length).split("?")[0]);
 }
 
-export async function loadProfileCheckins(sb, profile){
+export async function loadProfileCheckins(sb, profile,{strict=false}={}){
   if(!profile) return [];
 
   const userId = profile.id;
   const memberId = profile.member_id;
 
-  let query = sb
-    .from("checkins")
-    .select(`
-      *,
-      checkin_images(*)
-    `)
-    .order("created_at", { ascending: false });
-
-  if(memberId){
-    query = query.or(`user_id.eq.${userId},member_id.eq.${memberId}`);
-  }else{
-    query = query.eq("user_id", userId);
+  const rows=[];
+  for(let offset=0;;offset+=500){
+    let query=sb.from("checkins").select("*,checkin_images(*)");
+    query=memberId?query.or(`user_id.eq.${userId},member_id.eq.${memberId}`):query.eq("user_id",userId);
+    const {data,error}=await query.order("created_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+499);
+    if(error){
+      console.error("load profile checkins error:",error);
+      if(strict)throw new Error("个人打卡读取失败："+error.message);
+      return [];
+    }
+    rows.push(...(data||[]));
+    if((data||[]).length<500)return dedupeCheckins(rows);
   }
-
-  const { data, error } = await query;
-
-  if(error){
-    console.error("load profile checkins error:", error);
-    return [];
-  }
-
-  return dedupeCheckins(data || []);
 }
 
 function dedupeCheckins(items){

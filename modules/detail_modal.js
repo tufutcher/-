@@ -3,6 +3,8 @@ import { openReadonlyProfileModal } from "./profile.js";
 import { openEditModal } from "./edit_modal.js";
 import { openCheckinModal } from "./checkin_modal.js";
 
+const safeNote=value=>String(value??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
+
 function fmtDate(date){
   const d = new Date(date);
   return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
@@ -59,7 +61,7 @@ export function openCalendarDayModal(dayKey, mine, readonly){
         '<button class="calendar-gallery-tile calendar-gallery-proxy" data-checkin-id="' + item.id + '" type="button">' +
           '<div class="calendar-proxy-placeholder">' +
             '<strong>' + (isProxy ? "周报代录" : "暂无图片") + '</strong>' +
-            '<span>' + (item.note || item.proxy_note || "点击查看详情") + '</span>' +
+            '<span>' + safeNote(item.note || item.proxy_note || "点击查看详情") + '</span>' +
           '</div>' +
         '</button>'
       );
@@ -69,7 +71,7 @@ export function openCalendarDayModal(dayKey, mine, readonly){
       return (
         '<button class="calendar-gallery-tile" data-checkin-id="' + item.id + '" type="button">' +
           '<img src="' + img.image_url + '">' +
-          (item.note ? '<span class="calendar-gallery-note">' + item.note + '</span>' : '') +
+          (item.note ? '<span class="calendar-gallery-note">' + safeNote(item.note) + '</span>' : '') +
         '</button>'
       );
     }).join("");
@@ -152,7 +154,7 @@ export function openProfileCheckinDetail(item, readonly = false){
     );
 
   const noteHtml = item.note || item.proxy_note
-    ? '<div class="note detail-note">' + (item.note || item.proxy_note) + '</div>'
+    ? '<div class="note detail-note">' + safeNote(item.note || item.proxy_note) + '</div>'
     : '';
 
   const actionsHtml = getDetailActionsHtml(item, readonly, canClaim);

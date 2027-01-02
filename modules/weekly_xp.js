@@ -11,7 +11,7 @@ export function summarizeXp(reports, start, end){
   for(const report of reports || []){
 
     for(const item of report.weekly_report_items || []){
-      const key = item.member_id || item.display_name;
+      const key = item.member_id || (item.profile_id?"profile:"+item.profile_id:item.display_name);
       if(!key) continue;
 
       if(!persons.has(key)){
@@ -305,10 +305,10 @@ export async function openWeeklyXpOverview(initialMode = "month"){
     try{
       let profile=null;
       const sb=window.__sb;
-      if(sb && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)){
+      if(sb && /^(profile:)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)){
         const result=await sb.from("profiles")
           .select("id, username, avatar_url, member_id")
-          .eq("member_id",id).maybeSingle();
+          .eq(id.startsWith("profile:")?"id":"member_id",id.replace(/^profile:/,"")).maybeSingle();
         if(!result.error)profile=result.data;
       }
       if(!profile){

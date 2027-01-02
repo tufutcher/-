@@ -6,6 +6,7 @@
 @import "./weekly.css";
 @import "./weekly_patch.css";
 @import "./artwork_progress.css";
+@import "./goals.css";
 
 *{box-sizing:border-box;}
 body{

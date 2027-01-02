@@ -188,11 +188,11 @@ function createCheckinModal(){
       <div id="ci-img-list"></div>
       <div id="ci-tag-panel"></div>
 
-      <label>感想（选填）</label>
+      <label>创作反思（选填）</label>
       <textarea id="ci-note" placeholder="${randomPlaceholder()}"></textarea>
 
       <div class="hint-text">
-        清晰记录创作感想，能帮你回顾自己的成长轨迹，也会让你的个人报告更有意思
+        填写创作感想即记录当天反思（+10 XP）。同一天多次填写或已有管理员反思记录，不重复计分。
       </div>
 
       <button id="ci-submit">提交打卡</button>

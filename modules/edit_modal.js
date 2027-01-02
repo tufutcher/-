@@ -159,8 +159,8 @@ export function openEditModal(item){
           tagPanelHtml +
 
           '<div class="edit-note-box">' +
-            '<label>感想</label>' +
-            '<textarea id="edit-note">' + noteValue + '</textarea>' +
+            '<label>创作反思（选填）</label>' +
+            '<textarea id="edit-note">' + escapeHtml(noteValue) + '</textarea>' +
           '</div>' +
 
           '<div class="detail-actions edit-actions">' +
