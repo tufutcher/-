@@ -53,7 +53,7 @@ const defaultYear=()=>Math.min(2026,maxYear());
 const artKey=(d,side)=>"annual-recap:"+d.key+":"+d.year+":art:"+side;
 const ART_SIDES=["first","last"];
 const filename=d=>d.year+"_"+d.name.replace(/[\\/:*?"<>|\u0000-\u001f]/g,"_").slice(0,90)+"_"+d.key.replace(/[^a-z0-9]/gi,"").slice(-8)+".png";
-function ensureCss(){
+export function ensureCss(){
   let el=document.getElementById("annual-recap-styles");
   if(el?.sheet)return Promise.resolve();
   if(el?.__ready)return el.__ready;

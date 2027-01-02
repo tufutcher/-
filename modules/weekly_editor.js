@@ -1,8 +1,6 @@
 import {
-  saveWeeklyReportItems,
   uploadWeeklyCover,
-  findOrCreateMember,
-  updateWeeklyReport
+  findOrCreateMember
 } from "../api/weekly_report.js";
 
 import {
@@ -12,7 +10,8 @@ import {
   setPosterEventFontSize
 } from "./weekly_poster.js";
 import { DEFAULT_CHALLENGE_XP, getChallengeXpForDate, normalizeChallengeXp, getReflectionDates } from "./xp_rules.js";
-import { isDrawclubOwner } from "../api/admin_security.js";
+import { isDrawclubOwner, requireOwnerPassword } from "../api/admin_security.js";
+import { clone, loadWeeklyWorkspace, workspaceReport, savePayload, commitWeeklyWorkspace, readDraft, writeDraft, clearDraft, downloadDraft, hasData, setActivity, hasActivity } from "../api/weekly_workspace.js";
 
 let editorColumns = 9;
 let editorNameFont = 28;
@@ -20,9 +19,18 @@ let editorCardFont = 16;
 let editorEventFont = 10;
 let editorPanel = "members";
 
-export function openWeeklyEditor(report){
+export async function openWeeklyEditor(report){
+  if(document.getElementById("weekly-editor"))return;
+  let snapshot;
+  try{snapshot=await loadWeeklyWorkspace(window.__sb,report.id)}
+  catch(e){window.showToast?.(e.message,"无法打开编辑器","error");return}
+  if(document.getElementById("weekly-editor"))return;
+  const userId=window.state?.user?.id;
+  if(!userId)return;
+  const draft=readDraft(userId,report.id);
+  report=draft?clone(draft.report):workspaceReport(snapshot);
+  report.weekly_report_items=(report.weekly_report_items||[]).filter(hasData);
   ensureWeeklyEditorPatchCss();
-  document.getElementById("weekly-editor")?.remove();
 
   report.title = report.title || "本周创作报告";
   report.start_date = report.start_date || formatDate(new Date());
@@ -49,6 +57,9 @@ export function openWeeklyEditor(report){
   const modal = document.createElement("div");
   modal.id = "weekly-editor";
   modal.className = "modal-bg";
+  const session={userId,version:draft?.version||snapshot.version,removeIds:draft?.removeIds||[],
+    pending:draft?.pending||null,conflict:Boolean(draft&&draft.version!==snapshot.version&&!draft.pending),busy:false,baseline:"",report,anchor:null};
+  modal.weeklySession=session;
 
   const escHandler = e => {
     if(e.key === "Escape") closeEditor(modal, escHandler);
@@ -102,6 +113,10 @@ export function openWeeklyEditor(report){
       </div>
       <div class="weekly-settings-actions">
         <label class="weekly-hide-member-text"><input id="editor-hide-member-text" type="checkbox" ${report.hide_member_text ? "checked" : ""}>隐藏评价和称号</label>
+        <span id="editor-draft-status" role="status"></span>
+        <button id="editor-draft-export" type="button">导出草稿</button>
+        <button id="editor-draft-reload" type="button">刷新 / 放弃草稿</button>
+        <button id="editor-close-safe" type="button">关闭</button>
         <button id="editor-save" class="editor-save" type="button">保存报告</button>
         <button id="editor-export" class="editor-export" type="button">导出图片</button>
       </div>
@@ -118,6 +133,16 @@ export function openWeeklyEditor(report){
   renderEditorMembers(report);
   renderEditorPoster(report);
   bindEditorEvents(report, modal);
+  session.baseline=JSON.stringify(report);
+  modal.querySelector("#editor-close-safe").onclick=()=>closeEditor(modal,escHandler);
+  modal.querySelector("#editor-draft-export").onclick=()=>downloadDraft({report,version:session.version,removeIds:session.removeIds,pending:session.pending});
+  modal.querySelector("#editor-draft-reload").onclick=async()=>{
+    if(session.busy||!await (window.showConfirm?.({title:"刷新云端数据？",message:"本机草稿将被丢弃，请先导出备份。",confirmText:"刷新",cancelText:"取消"})??Promise.resolve(confirm("丢弃草稿？"))))return;
+    clearDraft(userId,report.id);modal.remove();document.removeEventListener("keydown",escHandler);openWeeklyEditor(report);
+  };
+  for(const event of ["input","change","click"])modal.addEventListener(event,()=>queueMicrotask(()=>persistLegacy(modal)));
+  updateLegacyControls(modal);
+  setText("editor-draft-status",session.conflict?"云端版本已变化，请先导出草稿再刷新":session.pending?"上次提交待确认，请重试":draft?"已恢复本机草稿":"云端数据已加载");
   const hideMemberText = modal.querySelector("#editor-hide-member-text");
   if(hideMemberText){
     hideMemberText.onchange = () => {
@@ -137,7 +162,31 @@ function ensureWeeklyEditorPatchCss(){
   document.head.appendChild(link);
 }
 
+function persistLegacy(modal,force=false){
+  const session=modal?.weeklySession;
+  if(!session)return true;
+  const report=session.report,serialized=JSON.stringify(report);
+  if(!force&&(session.busy||serialized===session.baseline))return true;
+  const ok=writeDraft(session.userId,report.id,{report,version:session.version,removeIds:session.removeIds,pending:session.pending});
+  if(ok)session.baseline=serialized;
+  setText("editor-draft-status",ok?"本机草稿已保存":"本机草稿写入失败，请导出备份");
+  return ok;
+}
+function updateLegacyControls(modal){
+  const session=modal.weeklySession;
+  const locked=session.busy||session.pending||session.conflict;
+  const safe=new Set(["editor-save","editor-draft-export","editor-draft-reload","editor-close-safe"]);
+  for(const el of modal.querySelectorAll("button,input,select,textarea")){
+    if(safe.has(el.id))continue;
+    if(locked){if(!el.disabled){el.disabled=true;el.dataset.workspaceLocked="1"}}
+    else if(el.dataset.workspaceLocked){el.disabled=false;delete el.dataset.workspaceLocked}
+  }
+  const save=modal.querySelector("#editor-save");
+  save.disabled=session.busy||session.conflict;save.textContent=session.busy?"保存中…":session.pending?"重试提交":"保存报告";
+}
 function closeEditor(modal, escHandler){
+  if(modal.weeklySession?.busy)return;
+  if(!persistLegacy(modal)&&!confirm("本机草稿无法保存，确定关闭？建议先导出草稿。"))return;
   modal.remove();
   document.removeEventListener("keydown", escHandler);
 }
@@ -190,7 +239,13 @@ function bindEditorEvents(report, modal){
     const name = prompt("请输入成员名字");
     if(!name?.trim()) return;
 
-    const member = await findOrCreateMember(window.__sb, name.trim());
+    const session=modal.weeklySession;
+    if(!session||session.busy||session.pending||session.conflict)return;
+    session.busy=true;updateLegacyControls(modal);
+    let member;
+    try{member=await findOrCreateMember(window.__sb, name.trim())}
+    catch(e){window.showToast?.(e.message,"成员创建失败","error")}
+    finally{session.busy=false;updateLegacyControls(modal)}
     if(!member){
       window.showToast?.("成员创建失败", "错误", "error");
       return;
@@ -203,6 +258,7 @@ function bindEditorEvents(report, modal){
     }
     report.weekly_report_items.push({
       member_id: member.id,
+      include_empty: true,
       display_name: member.display_name,
       checkin_dates: [],
       reflection_dates: [],
@@ -218,6 +274,7 @@ function bindEditorEvents(report, modal){
     sortItems(report);
     renderEditorMembers(report);
     renderEditorPoster(report);
+    persistLegacy(modal);
   });
 }
 
@@ -283,61 +340,35 @@ function updateDateRange(report, modal, startInput, endInput){
 }
 
 async function saveEditorReport(report, modal, save){
-  report.event_notes = collectEditorEvents(report, modal);
-  report.theme_color = normalizeColor(report.theme_color);
-
-  if(!report.start_date || !report.end_date){
-    window.showToast?.("请选择开始日期和结束日期", "失败", "error");
-    return;
+  const session=modal.weeklySession;
+  if(session.busy||session.conflict)return;
+  if(!session.pending){
+    report.event_notes=collectEditorEvents(report,modal);
+    report.theme_color=normalizeColor(report.theme_color);
+    if(!report.start_date||!report.end_date){window.showToast?.("请选择日期","保存失败","error");return}
+    sortItems(report);report.weekly_report_items.forEach((item,i)=>{item.sort_order=i});
+    session.pending=savePayload(report,session.version,session.removeIds);
   }
-
-  save.disabled = true;
-  save.textContent = "保存中...";
-
+  session.busy=true;updateLegacyControls(modal);
+  if(session.removeIds.length&&!await requireOwnerPassword(window.__sb,"从周报中删除成员记录")){
+    session.busy=false;session.pending=null;persistLegacy(modal,true);updateLegacyControls(modal);return;
+  }
+  if(!persistLegacy(modal,true)){session.pending=null;session.busy=false;updateLegacyControls(modal);window.showToast?.("无法保存本机草稿，请先导出","未提交","error");return}
+  session.busy=true;updateLegacyControls(modal);
   try{
-    sortItems(report);
-
-    const settingsResult = await updateWeeklyReport(window.__sb, report.id, {
-      title: report.title || "本周创作报告",
-      start_date: report.start_date,
-      end_date: report.end_date,
-      theme_color: report.theme_color,
-      event_notes: report.event_notes,
-      poster_columns: editorColumns,
-      poster_name_font: editorNameFont,
-      poster_card_font: editorCardFont,
-      poster_event_font: editorEventFont,
-      hide_member_text: report.hide_member_text
-    });
-
-    if(settingsResult.error){
-      const message = String(settingsResult.error?.message || "");
-      window.showToast?.(
-        /challenge_xp|schema cache|does not exist/i.test(message)
-          ? "请先在 Supabase 执行 supabase-challenge-xp-migration.sql，再保存报告。"
-          : "报告设置保存失败：" + (message || "未知错误"),
-        "错误", "error"
-      );
-      return;
-    }
-
-    if(settingsResult.data) Object.assign(report, settingsResult.data);
-
-    const result = await saveWeeklyReportItems(window.__sb, report.id, report.weekly_report_items || []);
-
-    if(result){
-      report.weekly_report_items = result;
-      window.showToast?.("报告保存成功", "完成", "success");
-      renderEditorEvents(report, modal);
-      renderEditorMembers(report);
-      renderEditorPoster(report);
-    }else{
-      window.showToast?.("保存失败", "错误", "error");
-    }
-  }finally{
-    save.disabled = false;
-    save.textContent = "保存报告";
-  }
+    const result=await commitWeeklyWorkspace(window.__sb,session.pending);
+    Object.assign(report,workspaceReport(result));
+    session.version=result.version;session.pending=null;session.removeIds=[];session.conflict=false;
+    clearDraft(session.userId,report.id);
+    renderEditorEvents(report,modal);renderEditorMembers(report);renderEditorPoster(report);
+    session.baseline=JSON.stringify(report);
+    setText("editor-draft-status","云端保存成功");
+    window.showToast?.("报告保存成功","完成","success");
+  }catch(e){
+    if(e.conflict){session.pending=null;session.conflict=true}else if(e.definite){session.pending=null}
+    persistLegacy(modal,true);setText("editor-draft-status",e.message);
+    window.showToast?.(e.message,"保存未确认，草稿保留","error");
+  }finally{session.busy=false;updateLegacyControls(modal)}
 }
 
 async function exportEditorPoster(report, exportBtn){
@@ -633,6 +664,10 @@ function bindEditorMemberEvents(report){
   if(isDrawclubOwner()){
     document.querySelectorAll(".editor-remove-member").forEach(btn => {
       btn.onclick = () => {
+        const session=document.getElementById("weekly-editor")?.weeklySession;
+        if(!session||session.busy||session.pending||session.conflict)return;
+        const item=report.weekly_report_items[Number(btn.dataset.index)];
+        if(item?.id&&!session.removeIds.includes(item.id))session.removeIds.push(item.id);
         report.weekly_report_items.splice(Number(btn.dataset.index), 1);
         renderEditorMembers(report);
         renderEditorPoster(report);
@@ -641,38 +676,26 @@ function bindEditorMemberEvents(report){
   }
 
   document.querySelectorAll("#editor-member-list [data-xp-action]").forEach(button => {
-    button.onclick = () => {
+    button.onclick = event => {
       const index = Number(button.dataset.xpDateIndex);
       const date = button.dataset.xpDate;
       const action = button.dataset.xpAction;
       const item = report.weekly_report_items[index];
       if(!item || !/^\d{4}-\d{2}-\d{2}$/.test(date || "")) return;
 
-      const toggle = field => {
-        const values = new Set(item[field] || []);
-        if(values.has(date)) values.delete(date);
-        else values.add(date);
-        item[field] = [...values].sort();
-      };
-
-      if(action === "draw"){
-        toggle("checkin_dates");
-      }else if(action === "reflect"){
-        item.reflection_dates = getReflectionDates(item);
-        delete item.deep_reflection_dates;
-        toggle("reflection_dates");
-      }else if(action === "challenge"){
-        const enabled = (item.challenge_dates || []).includes(date);
-        toggle("challenge_dates");
-        if(enabled && item.challenge_xp_overrides){
-          delete item.challenge_xp_overrides[date];
-        }
-        if(!enabled && !item.challenge_xp_overrides){
-          item.challenge_xp_overrides = {};
-        }
-      }else{
-        return;
+      const session=document.getElementById("weekly-editor")?.weeklySession;
+      if(!session||session.busy||session.pending||session.conflict)return;
+      const days=getDateRange(report.start_date,report.end_date);
+      const start=session.anchor;
+      const range=event.shiftKey&&start&&start.item===item&&start.action===action;
+      const on=range?start.on:!hasActivity(item,date,action);
+      const a=range?days.indexOf(start.date):-1,b=days.indexOf(date);
+      if(a>=0&&b>=0){
+        for(const d of days.slice(Math.min(a,b),Math.max(a,b)+1))setActivity(item,d,action,on);
+        renderEditorMembers(report);renderEditorPoster(report);persistLegacy(document.getElementById("weekly-editor"));return;
       }
+      setActivity(item,date,action,on);
+      session.anchor={item,date,action,on};
 
       refreshXpDateCell(button.closest(".weekly-xp-date-cell"), item, date, report);
       const total = document.querySelector(`[data-xp-total-index="${index}"]`);
@@ -731,15 +754,17 @@ function bindEditorMemberEvents(report){
       input.onchange = async e => {
         const file = e.target.files[0];
         if(!file) return;
-        btn.textContent = "上传中...";
-        const url = await uploadWeeklyCover(window.__sb, file);
-        if(url){
-          report.weekly_report_items[index].cover_image_url = url;
-          renderEditorMembers(report);
-          renderEditorPoster(report);
-        }else{
-          btn.textContent = "上传";
-        }
+        const modal=document.getElementById("weekly-editor"),session=modal?.weeklySession;
+        if(!session||session.busy||session.pending||session.conflict)return;
+        const target=report.weekly_report_items[index];
+        if(!target)return;
+        session.busy=true;updateLegacyControls(modal);btn.textContent="上传中...";
+        try{
+          const url=await uploadWeeklyCover(window.__sb,file);
+          if(url){target.cover_image_url=url;renderEditorMembers(report);renderEditorPoster(report);persistLegacy(modal,true)}
+          else btn.textContent="上传";
+        }catch(error){window.showToast?.(error.message,"上传失败","error")}
+        finally{session.busy=false;updateLegacyControls(modal)}
       };
       input.click();
     };

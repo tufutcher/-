@@ -4,7 +4,6 @@ import {
   adminPurgeUserData,
   loadCheckins
 } from "../api/checkin.js";
-import { openWeeklyReportManager } from "./weekly_report.js";
 
 function csvCell(value){
   const s = String(value ?? "");
@@ -237,36 +236,8 @@ export function exportAllProfilesJSON(state){
 
 // 管理员通道入口卡片
 export function renderAdminPanel(state){
-  const profiles = state.profiles || [];
-  const checkins = state.checkins || [];
-  const owner = isDrawclubOwner(state.profile);
-  const roleLabel = owner ? "最高权限管理员 · Owner" : "普通管理员 · Admin";
-
-  const totalImages = checkins.reduce((sum, item) => {
-    return sum + (item.checkin_images?.length || 0);
-  }, 0);
-
-  return `
-    <div class="card admin-card">
-      <div class="admin-head">
-        <div>
-          <div class="glabel">管理员通道</div>
-          <div class="admin-title">社群数据管理</div>
-          <div class="admin-subtitle">
-            ${roleLabel} · 当前成员 ${profiles.length} 人，打卡 ${checkins.length} 次，作品 ${totalImages} 张。
-          </div>
-        </div>
-      </div>
-
-      <div class="admin-actions">
-        <button id="admin-export-csv">导出 Profile CSV</button>
-        <button id="admin-export-json" class="secondary">导出完整 JSON</button>
-        <button id="admin-manage-checkins" class="secondary">查看 / 管理打卡</button>
-        ${owner ? '<button id="admin-purge-user" class="danger">清理用户痕迹</button><button id="admin-recovery" class="secondary">操作日志 / 回收站</button>' : ""}
-        <button id="admin-weekly-report">周报生成器</button>
-      </div>
-    </div>
-  `;
+  const owner=isDrawclubOwner(state.profile);
+  return `<div class="card dc-admin-entry"><button type="button" id="admin-workspace-open"><span class="dc-entry-icon" aria-hidden="true">◈</span><span><strong>管理工作台</strong><small>${owner?"Owner · 最高权限":"Admin · 普通管理员"}</small></span><span aria-hidden="true">›</span></button></div>`;
 }
 
 // 管理员：批量管理和删除打卡

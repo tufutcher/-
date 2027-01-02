@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="../styles/main.css"></head><body><div id="app"></div><script type="module">
+import {openAdminWorkspace} from "../modules/admin_workspace.js";
+const id="test-report",user="test-owner";
+const names=["测试甲","测试乙","测试丙",...Array.from({length:32},(_,i)=>"测试成员 "+String(i+4).padStart(2,"0"))];
+const members=names.map((display_name,i)=>({id:"member-"+i,display_name,join_date:"2026-10-01"}));
+const report={id,title:"2026 年末创作周报",start_date:"2026-12-28",end_date:"2027-01-03",theme_color:"#0caec4",challenge_xp:5,hide_member_text:true};
+let cloud={report,items:[],version:"v0",members,website_days:[{member_id:"member-2",day:"2026-12-28"}]};
+window.state={user:{id:user},profile:{id:user,username:"测试主管",admin_role:"owner",is_admin:true},profiles:[],checkins:[]};
+window.showToast=(...args)=>console.log("toast",...args);
+window.showConfirm=async()=>true;
+window.setState=()=>{};
+window.testCalls=[];
+window.__sb={from(table){const q={select(){return q},order(){return q},range(){return Promise.resolve({data:table==="weekly_reports"?[report]:[],error:null})}};return q},
+ async rpc(name,payload){
+  if(name==="get_drawclub_weekly_workspace")return {data:JSON.parse(JSON.stringify(cloud)),error:null};
+  if(name==="save_drawclub_weekly_workspace"){
+    window.testCalls.push(JSON.parse(JSON.stringify(payload)));
+    if(window.testCalls.length===1)return {error:{message:"模拟断网"}};
+    cloud={...cloud,report:{...report,...payload.p_patch},version:"v1",items:payload.p_items.map((i,n)=>({...i,id:i.id||"saved-"+n}))};return {data:JSON.parse(JSON.stringify(cloud)),error:null};
+  }
+  return {error:{message:"Not mocked"}};
+ }};
+openAdminWorkspace(window.state);
+</script></body></html>
