@@ -15,6 +15,15 @@ begin
   if to_regclass('public.annual_recap_art') is null then
     raise exception 'Run supabase-annual-cloud-art-migration.sql before this administrator-permissions migration';
   end if;
+  if not exists(
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'profiles' and column_name = 'member_id'
+  ) or not exists(
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'members' and column_name = 'normalized_name'
+  ) then
+    raise exception 'Expected profiles.member_id and members.normalized_name; install the member identity schema first';
+  end if;
 end;
 $$;
 
