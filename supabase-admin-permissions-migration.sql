@@ -265,9 +265,20 @@ end;
 $$;
 
 -- Rebuild DELETE policies so ordinary admins cannot delete user data or whole reports.
-drop policy if exists "users delete own checkins" on public.checkins;
-drop policy if exists "members delete own unclaimed weekly proxies" on public.checkins;
-drop policy if exists "drawclub admins delete unclaimed weekly proxies" on public.checkins;
+do $$
+declare pol record;
+begin
+  for pol in
+    select tablename, policyname from pg_policies
+    where schemaname = 'public'
+      and tablename in ('checkins','checkin_images')
+      and cmd in ('DELETE','ALL')
+  loop
+    execute format('drop policy %I on public.%I', pol.policyname, pol.tablename);
+  end loop;
+end;
+$$;
+
 create policy "users delete own checkins" on public.checkins
 for delete to authenticated using (user_id = auth.uid());
 create policy "members delete own unclaimed weekly proxies" on public.checkins
@@ -280,8 +291,13 @@ for delete to authenticated using (
   public.drawclub_is_admin() and source = 'weekly_report'
   and user_id is null and claimed_at is null
 );
+drop policy if exists "drawclub admins insert weekly proxies" on public.checkins;
+create policy "drawclub admins insert weekly proxies" on public.checkins
+for insert to authenticated with check (
+  public.drawclub_is_admin() and source = 'weekly_report'
+  and user_id is null and claimed_at is null
+);
 
-drop policy if exists "users delete own images" on public.checkin_images;
 create policy "users delete own images" on public.checkin_images
 for delete to authenticated using (user_id = auth.uid());
 
