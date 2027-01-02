@@ -5,7 +5,7 @@
 
 begin;
 
-do $
+do $$
 begin
   if to_regclass('public.members') is null
     or to_regclass('public.weekly_reports') is null
@@ -16,7 +16,7 @@ begin
     raise exception 'Run supabase-annual-cloud-art-migration.sql before this administrator-permissions migration';
   end if;
 end;
-$;
+$$;
 
 alter table public.profiles add column if not exists admin_role text;
 
@@ -98,7 +98,7 @@ returns boolean language sql stable security definer set search_path = '' as $$
 $$;
 
 create or replace function public.drawclub_owner_recent()
-returns boolean language sql stable security definer set search_path = '' as $
+returns boolean language sql stable security definer set search_path = '' as $$
   select public.drawclub_current_role() = 'owner'
     and exists (
       select 1
@@ -112,7 +112,7 @@ returns boolean language sql stable security definer set search_path = '' as $
         and coalesce(nullif(auth_method ->> 'timestamp', '')::bigint, 0)
           >= floor(extract(epoch from now()))::bigint - 300
     );
-$;
+$$;
 
 create or replace function public.drawclub_require_admin()
 returns void language plpgsql security definer set search_path = '' as $$
@@ -468,7 +468,7 @@ grant execute on function public.admin_delete_weekly_report(uuid) to authenticat
 create or replace function public.admin_remove_weekly_report_items(
   p_report_id uuid,
   p_item_ids uuid[]
-) returns jsonb language plpgsql security definer set search_path = '' as $
+) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   proxy_count integer := 0;
   item_count integer := 0;
@@ -503,7 +503,7 @@ begin
 
   return jsonb_build_object('items_deleted',item_count,'proxy_checkins_deleted',proxy_count);
 end;
-$;
+$$;
 revoke all on function public.admin_remove_weekly_report_items(uuid,uuid[]) from public, anon;
 grant execute on function public.admin_remove_weekly_report_items(uuid,uuid[]) to authenticated;
 
