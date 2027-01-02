@@ -202,16 +202,22 @@ begin
   if tg_op = 'INSERT' then
     after_row := to_jsonb(new);
     action_name := 'INSERT';
-    row_key := coalesce(after_row ->> 'id', after_row ->> 'year',
-      concat_ws(':', after_row ->> 'year', after_row ->> 'member_key', after_row ->> 'side'),
-      after_row ->> 'username', after_row ->> 'display_name');
+    if tg_table_name = 'annual_recap_art' then
+      row_key := concat_ws(':', after_row ->> 'year', after_row ->> 'member_key', after_row ->> 'side');
+    else
+      row_key := coalesce(after_row ->> 'id', after_row ->> 'year',
+        after_row ->> 'username', after_row ->> 'display_name');
+    end if;
   elsif tg_op = 'UPDATE' then
     before_row := to_jsonb(old);
     after_row := to_jsonb(new);
     action_name := 'UPDATE';
-    row_key := coalesce(after_row ->> 'id', after_row ->> 'year',
-      concat_ws(':', after_row ->> 'year', after_row ->> 'member_key', after_row ->> 'side'),
-      after_row ->> 'username', after_row ->> 'display_name');
+    if tg_table_name = 'annual_recap_art' then
+      row_key := concat_ws(':', after_row ->> 'year', after_row ->> 'member_key', after_row ->> 'side');
+    else
+      row_key := coalesce(after_row ->> 'id', after_row ->> 'year',
+        after_row ->> 'username', after_row ->> 'display_name');
+    end if;
 
     if tg_table_name = 'annual_recap_art'
       and before_row ->> 'object_path' is not null
@@ -226,9 +232,12 @@ begin
   else
     before_row := to_jsonb(old);
     action_name := 'DELETE';
-    row_key := coalesce(before_row ->> 'id', before_row ->> 'year',
-      concat_ws(':', before_row ->> 'year', before_row ->> 'member_key', before_row ->> 'side'),
-      before_row ->> 'username', before_row ->> 'display_name');
+    if tg_table_name = 'annual_recap_art' then
+      row_key := concat_ws(':', before_row ->> 'year', before_row ->> 'member_key', before_row ->> 'side');
+    else
+      row_key := coalesce(before_row ->> 'id', before_row ->> 'year',
+        before_row ->> 'username', before_row ->> 'display_name');
+    end if;
 
     insert into public.admin_recycle_bin(operation_id, table_name, record_id, row_data, actor_id, actor_name)
     values (operation, tg_table_name, coalesce(row_key, 'unknown'), before_row, actor, actor_label);
@@ -301,7 +310,7 @@ for insert to authenticated with check (
 create policy "users delete own images" on public.checkin_images
 for delete to authenticated using (user_id = auth.uid());
 
--- The report tables are public-read, admin-edit, owner-delete. Remove older broad DELETE/ALL policies.
+-- Rebuild report-table policies as public-read, admin-edit and owner-delete.
 do $$
 declare
   tbl text;

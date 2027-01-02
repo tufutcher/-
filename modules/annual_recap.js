@@ -90,7 +90,7 @@ function makeArtUrls(items){
   return Object.fromEntries(ART_SIDES.map(side=>[side,items[side]?(items[side].url||URL.createObjectURL(items[side].blob)):""]));
 }
 function releaseArtUrls(urls){for(const url of Object.values(urls||{}))if(url?.startsWith("blob:"))URL.revokeObjectURL(url);}
-function reportCloudWarning(warning){if(warning)window.showToast?.(warning,"作品已保存，旧文件需核对","error");}
+function reportCloudWarning(warning){if(warning)window.showToast?.(warning,"作品历史版本已保留","success");}
 
 async function waitImage(img){
   if(img.complete)return img.naturalWidth>0;

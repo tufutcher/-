@@ -150,7 +150,7 @@ export async function updateWeeklyReport(sb, reportId, patch){
 }
 
 export async function deleteWeeklyReport(sb, reportId){
-  if(!await requireOwnerPassword(sb,"删除整份周报")) return false;
+  if(!await requireOwnerPassword(sb,"删除整份周报")) return null;
   const { data, error } = await sb.rpc("admin_delete_weekly_report", {
     p_report_id: reportId
   });

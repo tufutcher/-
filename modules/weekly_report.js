@@ -180,6 +180,7 @@ function bindWeeklyListEvents(){
           window.__sb,
           reportId
         );
+        if(success === null) return;
 
         if(success){
           window.showToast?.(

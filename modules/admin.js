@@ -393,7 +393,7 @@ export function openAdminCheckinManager(state){
           window.setState({ checkins: freshCheckins });
         }
 
-        window.showToast?.("这次打卡已移入回收站，30天内可以恢复。", "已删除", "success");
+        window.showToast?.("这次打卡已移入回收站，30天内可以恢复。", "已移入回收站", "success");
       };
     });
   }
@@ -522,7 +522,7 @@ export function openAdminPurgeUserModal(state){
       '<div class="detail-viewer-head">' +
         '<div>' +
           '<div class="detail-author">清理用户痕迹</div>' +
-          '<div class="detail-date">删除作品、头像、打卡记录和个人资料。Auth 用户需要之后去 Supabase 后台删除。</div>' +
+          '<div class="detail-date">将网站内的打卡、作品记录和个人资料移入回收站，30天内可恢复。图片文件保留；登录账号不会删除。</div>' +
         '</div>' +
       '</div>' +
 
@@ -534,7 +534,7 @@ export function openAdminPurgeUserModal(state){
         '</select>' +
 
         '<div class="admin-purge-warning">' +
-          '这个操作会删除该用户在网站里的公开痕迹，但不会删除 Supabase Authentication 里的登录账号。' +
+          '网站记录进入回收站，30天内可恢复；图片文件保留，Supabase Authentication 登录账号不受影响。' +
         '</div>' +
 
         '<button id="admin-purge-confirm" class="danger" type="button">清理这个用户</button>' +
@@ -569,7 +569,7 @@ export function openAdminPurgeUserModal(state){
 
     const ok = await window.showConfirm?.({
       title: "清理这个用户？",
-      message: "将删除「" + username + "」的头像、" + count + " 次打卡、所有作品图片和个人资料。这个动作不能撤回。",
+      message: "将把「" + username + "」的头像资料、" + count + " 次打卡、作品图片记录和个人资料移入回收站，30天内可以恢复。图片文件保留，登录账号不会删除。",
       confirmText: "确认清理",
       cancelText: "取消",
       danger: true
