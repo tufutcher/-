@@ -170,6 +170,10 @@ export async function updateImageTags(sb, imageId, tags){
 }
 
 export async function deleteCheckinWithImages(sb, checkinId, userId){
+  // Route the Owner account through the recoverable, password-verified admin path.
+  if(window.state?.profile?.admin_role === "owner" && window.state?.user?.id === userId){
+    return adminDeleteCheckinWithImages(sb, checkinId);
+  }
   const { data: imgs, error: imgErr } = await sb
     .from("checkin_images")
     .select("storage_path")
