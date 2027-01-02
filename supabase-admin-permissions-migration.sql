@@ -313,16 +313,18 @@ for delete to authenticated using (
   source = 'weekly_report' and user_id is null and claimed_at is null
   and member_id = (select p.member_id from public.profiles p where p.id = auth.uid())
 );
-create policy "drawclub admins delete unclaimed weekly proxies" on public.checkins
-for delete to authenticated using (
-  public.drawclub_is_admin() and source = 'weekly_report'
-  and user_id is null and claimed_at is null
-);
 drop policy if exists "drawclub admins insert weekly proxies" on public.checkins;
 create policy "drawclub admins insert weekly proxies" on public.checkins
 for insert to authenticated with check (
   public.drawclub_is_admin() and source = 'weekly_report'
   and user_id is null and claimed_at is null
+  and exists(select 1 from public.weekly_reports r where r.id = checkins.weekly_report_id)
+  and exists(
+    select 1 from public.weekly_report_items w
+    where w.id = checkins.weekly_report_item_id
+      and w.report_id = checkins.weekly_report_id
+      and w.member_id = checkins.member_id
+  )
 );
 
 create policy "users delete own images" on public.checkin_images
@@ -506,6 +508,50 @@ end;
 $$;
 revoke all on function public.admin_remove_weekly_report_items(uuid,uuid[]) from public, anon;
 grant execute on function public.admin_remove_weekly_report_items(uuid,uuid[]) to authenticated;
+
+create or replace function public.admin_sync_weekly_report_proxies(
+  p_report_id uuid,
+  p_item_id uuid,
+  p_checkin_ids uuid[]
+) returns integer language plpgsql security definer set search_path = '' as $
+declare
+  deleted_count integer := 0;
+begin
+  perform public.drawclub_require_admin();
+  if p_report_id is null or p_item_id is null
+    or not exists(select 1 from public.weekly_reports where id = p_report_id)
+    or not exists(select 1 from public.weekly_report_items where id = p_item_id and report_id = p_report_id) then
+    raise exception 'Weekly report item not found';
+  end if;
+  if p_checkin_ids is null or cardinality(p_checkin_ids) = 0 then return 0; end if;
+
+  if exists(
+    select 1 from unnest(p_checkin_ids) as requested(id)
+    where not exists(
+      select 1 from public.checkins c
+      where c.id = requested.id
+        and c.weekly_report_id = p_report_id
+        and c.weekly_report_item_id = p_item_id
+        and c.source = 'weekly_report'
+        and c.user_id is null
+        and c.claimed_at is null
+    )
+  ) then raise exception 'A selected proxy check-in is not eligible for synchronization'; end if;
+
+  perform set_config('app.drawclub_operation_id', gen_random_uuid()::text, true);
+  delete from public.checkins
+  where id = any(p_checkin_ids)
+    and weekly_report_id = p_report_id
+    and weekly_report_item_id = p_item_id
+    and source = 'weekly_report'
+    and user_id is null
+    and claimed_at is null;
+  get diagnostics deleted_count = row_count;
+  return deleted_count;
+end;
+$;
+revoke all on function public.admin_sync_weekly_report_proxies(uuid,uuid,uuid[]) from public, anon;
+grant execute on function public.admin_sync_weekly_report_proxies(uuid,uuid,uuid[]) to authenticated;
 
 create or replace function public.admin_purge_annual_member(p_key text, p_expected jsonb default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$

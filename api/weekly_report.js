@@ -332,9 +332,13 @@ async function syncProxyCheckinsForItem(sb, options){
     .map(row => row.id);
 
   if(staleIds.length){
-    const {error} = await sb.from("checkins").delete().in("id", staleIds);
-    if(error){
-      console.error("remove stale weekly proxy rows error:", error);
+    const {data,error} = await sb.rpc("admin_sync_weekly_report_proxies",{
+      p_report_id:options.reportId,
+      p_item_id:options.itemId,
+      p_checkin_ids:staleIds
+    });
+    if(error || Number(data||0)!==staleIds.length){
+      console.error("remove stale weekly proxy rows error:", error || "server did not confirm all deletions");
       errorCount++;
     }
   }
