@@ -85,16 +85,21 @@ returns boolean language sql stable security definer set search_path = '' as $$
 $$;
 
 create or replace function public.drawclub_owner_recent()
-returns boolean language sql stable security definer set search_path = '' as $$
+returns boolean language sql stable security definer set search_path = '' as $
   select public.drawclub_current_role() = 'owner'
-    and coalesce(
-      nullif(
-        (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'auth_time'),
-        ''
-      )::bigint,
-      0
-    ) >= floor(extract(epoch from now()))::bigint - 300;
-$$;
+    and exists (
+      select 1
+      from jsonb_array_elements(
+        coalesce(
+          nullif(current_setting('request.jwt.claims', true), '')::jsonb -> 'amr',
+          '[]'::jsonb
+        )
+      ) as auth_method
+      where auth_method ->> 'method' = 'password'
+        and coalesce(nullif(auth_method ->> 'timestamp', '')::bigint, 0)
+          >= floor(extract(epoch from now()))::bigint - 300
+    );
+$;
 
 create or replace function public.drawclub_require_admin()
 returns void language plpgsql security definer set search_path = '' as $$
