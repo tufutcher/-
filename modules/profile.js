@@ -1,12 +1,8 @@
 import { TAG_CATEGORIES } from "./checkin_modal.js";
 import { state } from "../core/state.js";
-import {
-  exportAllProfilesCSV,
-  exportAllProfilesJSON,
-  renderAdminPanel,
-  openAdminCheckinManager,
-  openAdminPurgeUserModal
-} from "./admin.js";
+import { renderAdminPanel } from "./admin.js";
+import { openAdminWorkspace } from "./admin_workspace.js";
+import { isDrawclubAdmin } from "../api/admin_security.js";
 import { openEditModal } from "./edit_modal.js";
 import { bindAvatarUpload } from "./avatar.js";
 import {
@@ -14,10 +10,7 @@ import {
   openProfileCheckinDetail
 } from "./detail_modal.js";
 import { loadProfileCheckins } from "../api/checkin.js";
-import { openWeeklyReportManager } from "./weekly_report.js";
-import { openAdminRecovery } from "./admin_recovery.js";
 import { openPersonalAnalysisReport } from "./personal_report.js";
-import {openWeeklyEditor} from "./weekly_editor.js";
 import {
   buildArtworksFromCheckins,
   getArtworkCover
@@ -486,7 +479,7 @@ export function renderProfile(state, options = {}){
     ? username
     : "你好，" + username + "！";
 
-  const adminPanelHtml = (!readonly && state.profile?.is_admin)
+  const adminPanelHtml = (!readonly && isDrawclubAdmin(state.profile))
     ? renderAdminPanel(state)
     : "";
 
@@ -573,42 +566,8 @@ function bindProfileEvents(state, mine, options = {}){
     };
   });
 
-  const exportCsvBtn = document.getElementById("admin-export-csv");
-  if(exportCsvBtn){
-    exportCsvBtn.onclick = () => {
-      exportAllProfilesCSV(state);
-    };
-  }
-
-  const exportJsonBtn = document.getElementById("admin-export-json");
-  if(exportJsonBtn){
-    exportJsonBtn.onclick = () => {
-      exportAllProfilesJSON(state);
-    };
-  }
-  const manageCheckinsBtn = document.getElementById("admin-manage-checkins");
-  if(manageCheckinsBtn){
-    manageCheckinsBtn.onclick = () => {
-      openAdminCheckinManager(state);
-    };
-  }
-  
-  const purgeUserBtn = document.getElementById("admin-purge-user");
-  if(purgeUserBtn){
-    purgeUserBtn.onclick = () => {
-      openAdminPurgeUserModal(state);
-    };
-  }
-
-  const weeklyBtn = document.getElementById("admin-weekly-report");
-  if(weeklyBtn){
-    weeklyBtn.onclick = () => openWeeklyReportManager();
-  }
-
-  const recoveryBtn = document.getElementById("admin-recovery");
-  if(recoveryBtn){
-    recoveryBtn.onclick = () => openAdminRecovery();
-  }
+  const adminWorkspaceBtn=document.getElementById("admin-workspace-open");
+  if(adminWorkspaceBtn&&!readonly)adminWorkspaceBtn.onclick=()=>openAdminWorkspace(state);
 
   const dataFilter = document.getElementById("profile-data-filter");
   if(dataFilter){
