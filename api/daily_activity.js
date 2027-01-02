@@ -11,7 +11,8 @@ export function dailyRowsAsReports(rows=[]){
     const key=row.activity_key;
     if(!grouped.has(key)){
       const item=blankItem({id:row.member_id,display_name:row.display_name||""});
-      if(!row.member_id)item.id=key.slice(7);
+      if(row.profile_id){item.profile_id=row.profile_id;item.id="profile:"+row.profile_id;}
+      else if(!row.member_id)item.id=key.slice(7);
       grouped.set(key,item);
     }
     const item=grouped.get(key),day=row.day;
@@ -22,16 +23,35 @@ export function dailyRowsAsReports(rows=[]){
   for(const i of grouped.values()){i.checkin_dates=dates(i.checkin_dates);i.reflection_dates=dates(i.reflection_dates);i.challenge_dates=dates(i.challenge_dates)}
   return [{id:"daily-activity-data",challenge_xp:DEFAULT_CHALLENGE_XP,weekly_report_items:[...grouped.values()]}];
 }
-export async function loadDailyActivityReports(sb,{memberId}={}){
-  let rows=[];
-  for(let offset=0;;offset+=1000){
-    let q=sb.from("daily_activities").select("id,activity_key,member_id,display_name,day,draw,reflect,challenge_xp");
-    if(memberId)q=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(memberId)?q.eq("member_id",memberId):q.eq("activity_key","legacy:"+memberId);
-    const {data,error}=await q.order("id",{ascending:true}).range(offset,offset+999);
-    if(error)throw new Error("每日活动数据读取失败："+error.message);
-    rows.push(...(data||[]));if((data||[]).length<1000)break;
+export async function loadDailyActivityReports(sb,{memberId,profileId,start,end,requireEffective=false}={}){
+  // Read the derived union, never write an automatic note reflection into the manual grid.
+  async function read(effective){
+    const rows=[],size=500;
+    for(let offset=0;;offset+=size){
+      let q=sb.from(effective?"drawclub_effective_daily_activities":"daily_activities")
+        .select(effective?"activity_key,member_id,profile_id,display_name,day,draw,reflect,challenge_xp":"activity_key,member_id,display_name,day,draw,reflect,challenge_xp");
+      if(memberId)q=/^[0-9a-f-]{36}$/i.test(memberId)?q.eq("member_id",memberId):q.eq("activity_key","legacy:"+memberId);
+      else if(profileId)q=q.eq("activity_key","profile:"+profileId);
+      if(start)q=q.gte("day",start);
+      if(end)q=q.lte("day",end);
+      const {data,error}=await q.order("activity_key",{ascending:true}).order("day",{ascending:true}).range(offset,offset+size-1);
+      if(error)throw Object.assign(new Error("每日活动数据读取失败："+error.message),{code:error.code});
+      rows.push(...(data||[]));if((data||[]).length<size)return dailyRowsAsReports(rows);
+    }
   }
-  return dailyRowsAsReports(rows);
+  try{return await read(true)}catch(e){
+    if(!requireEffective&&["42P01","PGRST205"].includes(e.code))return await read(false);
+    throw e;
+  }
+}
+export async function loadNoteReflectionDays(sb,start,end){
+  const rows=[];
+  for(let offset=0;;offset+=500){
+    const {data,error}=await sb.from("drawclub_note_reflections").select("member_id,day,activity_key")
+      .gte("day",start).lte("day",end).order("activity_key").order("day").range(offset,offset+499);
+    if(error)throw new Error("网站反思读取失败："+error.message);
+    rows.push(...(data||[]));if((data||[]).length<500)return rows;
+  }
 }
 export function dailyReport(snapshot){
   const archived=dailyRowsAsReports(snapshot.rows)[0].weekly_report_items;

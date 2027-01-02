@@ -1,7 +1,7 @@
 import {isDrawclubAdmin} from "../api/admin_security.js";
 import {getChallengeXpForDate,getReflectionDates,DEFAULT_CHALLENGE_XP} from "./xp_rules.js";
 import {clone,dateRange,blankItem,hasActivity,setActivity,rangeCells,itemKey,downloadDraft,cellText,parseGridPaste} from "../api/weekly_workspace.js";
-import {dayKey,dailyReport,dailyPayload,loadDailyWorkspace,commitDailyWorkspace,readDailyDraft,writeDailyDraft,clearDailyDraft,listOldWeeklyDrafts,listDailyDrafts} from "../api/daily_activity.js";
+import {dayKey,dailyReport,dailyPayload,loadDailyWorkspace,loadNoteReflectionDays,commitDailyWorkspace,readDailyDraft,writeDailyDraft,clearDailyDraft,listOldWeeklyDrafts,listDailyDrafts} from "../api/daily_activity.js";
 import {annualDay,annualWeek,addAnnualDays} from "./annual_recap_data.js";
 import {memberInitial,sortMembers,indexLetters,allowsIndexKey} from "./member_index.js";
 
@@ -33,8 +33,8 @@ export async function openDailyWorkspace(host,start,end,mode="week"){
   if(!userId)return toast("请重新登录");
   const reportId=dayKey(start,end),loadId=crypto.randomUUID();host.dataset.dailyLoad=loadId;
   host.innerHTML='<div class="dc-pagehead"><h2>创作数据录入</h2></div><p data-loading>正在读取 '+esc(start)+' — '+esc(end)+'…</p>';
-  let snapshot;
-  try{snapshot=await loadDailyWorkspace(sb,start,end)}catch(e){if(host.dataset.dailyLoad===loadId&&host.querySelector("[data-loading]"))host.querySelector("[data-loading]").textContent=e.message;return}
+  let snapshot,noteRows=[],noteError="";
+  try{[snapshot,noteRows]=await Promise.all([loadDailyWorkspace(sb,start,end),loadNoteReflectionDays(sb,start,end).catch(e=>{noteError=e.message;return []})])}catch(e){if(host.dataset.dailyLoad===loadId&&host.querySelector("[data-loading]"))host.querySelector("[data-loading]").textContent=e.message;return}
   if(!host.isConnected||host.dataset.dailyLoad!==loadId||!host.querySelector("[data-loading]"))return;
   let report=dailyReport(snapshot),version=snapshot.version,baseRows=snapshot.rows,pending=null,dirty=false,busy=false,anchor=null,undo=[],view=innerWidth<700||dateRange(start,end).length>31?"member":"table",query="",selected="",conflict=false;
   const saved=readDailyDraft(userId,start,end);
@@ -56,13 +56,15 @@ export async function openDailyWorkspace(host,start,end,mode="week"){
   function canEdit(){return !busy&&!pending&&!conflict}
   function mutate(fn){if(!canEdit())return;recordUndo();fn();persist();renderGrid();host.tabIndex=-1;host.focus({preventScroll:true})}
   function undoLast(){if(!canEdit()||!undo.length)return;report=undo.pop();anchor=null;persist();renderGrid()}
-  function summary(item){const p=new Set(period()),draw=(item.checkin_dates||[]).filter(d=>p.has(d)).length,reflect=getReflectionDates(item).filter(d=>p.has(d)).length,challenge=(item.challenge_dates||[]).filter(d=>p.has(d));
+  const autoNotes=new Set(noteRows.filter(r=>r.member_id).map(r=>r.member_id+"|"+r.day));
+  const autoReflect=(item,day)=>autoNotes.has(item.member_id+"|"+day);
+  function summary(item){const p=new Set(period()),draw=(item.checkin_dates||[]).filter(d=>p.has(d)).length,reflect=[...p].filter(d=>autoReflect(item,d)||hasActivity(item,d,"reflect")).length,challenge=(item.challenge_dates||[]).filter(d=>p.has(d));
     return {draw,reflect,challenge:challenge.length,xp:draw*10+reflect*10+challenge.reduce((sum,d)=>sum+getChallengeXpForDate(item,d,report),0)}}
   let websiteDays=new Set();
   function dateCell(item,date){
     const key=esc(itemKey(item)),d=esc(date),draw=hasActivity(item,date,"draw"),ref=hasActivity(item,date,"reflect"),ch=hasActivity(item,date,"challenge");
-    const real=websiteDays.has(item.member_id+"|"+date);
-    return '<div class="dc-day'+(real?' dc-website':'')+'" title="'+(real?'网站已有正式打卡':'')+'"><button type="button" data-cell="'+key+'" data-date="'+d+'" data-kind="draw" aria-pressed="'+draw+'" class="dc-draw '+(draw?'on':'')+'" title="'+d+' 绘画打卡"><span>'+shortDay(date)+'</span><b>'+(draw?'✓':'·')+'</b></button><div class="dc-subcell"><button type="button" data-cell="'+key+'" data-date="'+d+'" data-kind="reflect" aria-pressed="'+ref+'" class="dc-ref '+(ref?'on':'')+'" title="'+d+' 有效反思">反</button><button type="button" data-cell="'+key+'" data-date="'+d+'" data-kind="challenge" aria-pressed="'+ch+'" class="dc-ch '+(ch?'on':'')+'" title="'+d+' 主题挑战">挑</button></div>'+(ch?'<label class="dc-xp-edit">+<input type="number" min="0" max="1000" step="1" data-points="'+key+'" data-date="'+d+'" value="'+getChallengeXpForDate(item,date,report)+'" aria-label="'+d+' 挑战经验值"></label>':'')+'</div>';
+    const real=websiteDays.has(item.member_id+"|"+date),auto=autoReflect(item,date);
+    return '<div class="dc-day'+(real?' dc-website':'')+'" title="'+(real?'网站已有正式打卡':'')+'"><button type="button" data-cell="'+key+'" data-date="'+d+'" data-kind="draw" aria-pressed="'+draw+'" class="dc-draw '+(draw?'on':'')+'" title="'+d+' 绘画打卡"><span>'+shortDay(date)+'</span><b>'+(draw?'✓':'·')+'</b></button><div class="dc-subcell"><button type="button" data-cell="'+key+'" data-date="'+d+'" data-kind="reflect" aria-pressed="'+ref+'" class="dc-ref '+(ref||auto?'on':'')+(auto?' dc-auto-ref':'')+'" title="'+d+(auto?' 网站感想已自动计分；点击仅切换管理员手动记录':' 有效反思')+'">'+(auto?(ref?'反+':'网反'):'反')+'</button><button type="button" data-cell="'+key+'" data-date="'+d+'" data-kind="challenge" aria-pressed="'+ch+'" class="dc-ch '+(ch?'on':'')+'" title="'+d+' 主题挑战">挑</button></div>'+(ch?'<label class="dc-xp-edit">+<input type="number" min="0" max="1000" step="1" data-points="'+key+'" data-date="'+d+'" value="'+getChallengeXpForDate(item,date,report)+'" aria-label="'+d+' 挑战经验值"></label>':'')+'</div>';
   }
   function renderGrid(){
     const root=host.querySelector("[data-grid]");if(!root)return;
@@ -116,7 +118,7 @@ export async function openDailyWorkspace(host,start,end,mode="week"){
       (otherDrafts.length?'<div class="dc-draft-list"><label>其他本机草稿 <select data-draft-select>'+otherDrafts.map(d=>'<option value="'+esc(d.report.start_date+'|'+d.report.end_date)+'">'+esc(d.report.start_date)+' — '+esc(d.report.end_date)+'</option>').join("")+'</select></label><button data-draft-jump>继续草稿</button></div>':'')+
       (oldDrafts.length?'<p class="dc-help dc-warning">发现 '+oldDrafts.length+' 份旧周报本机草稿，未自动迁移未提交的编辑。<button data-old-export>导出旧草稿</button> 可在历史海报档案查看，再将需要的日期复制到这里。</p>':'')+
       (legacyCount?'<p class="dc-help">本期另有 '+legacyCount+' 条未绑定名册的历史日期记录，仍保留在统计中，暂不在录入表中编辑。</p>':'')+
-      '<div class="dc-toolbar"><input type="search" data-search placeholder="搜索成员" value="'+esc(query)+'"><button data-view>成员视图</button><button data-import-web>合并网站打卡</button><button data-paste>粘贴表格 / 复制数据</button><button data-undo>撤销 ⌘Z</button><button data-export>导出草稿</button><button data-reload>放弃草稿 / 刷新</button></div><div class="dc-alpha-index" data-index aria-label="成员首字母索引"></div><p class="dc-help">点击日期、反、挑分别切换；Shift 连选，英文键 A–Z 跳转姓名首字母。灰色行仍可录入，带描边为网站已有正式打卡。</p><div class="dc-import" data-import hidden><p>首行：成员 + 日期列（YYYY-MM-DD）。使用 D（打卡）、R（反思）、C:5（挑战），组合 D+R+C:5；- 清空本格，空白保留。须与现有成员名称完全匹配。</p><button data-copy-template>复制当前表格</button><textarea data-paste-input rows="5" placeholder="在这里粘贴 Excel / 腾讯文档的制表符表格"></textarea><button data-apply-paste>检查并应用</button><button data-cancel-paste>取消</button></div><div data-totals class="dc-totals"></div><div data-grid></div><div class="dc-savebar"><span data-status role="status"></span><button class="dc-primary" data-save>保存全部</button></div>';
+      '<div class="dc-toolbar"><input type="search" data-search placeholder="搜索成员" value="'+esc(query)+'"><button data-view>成员视图</button><button data-import-web>合并网站打卡</button><button data-paste>粘贴表格 / 复制数据</button><button data-undo>撤销 ⌘Z</button><button data-export>导出草稿</button><button data-reload>放弃草稿 / 刷新</button></div><div class="dc-alpha-index" data-index aria-label="成员首字母索引"></div><p class="dc-help">点击日期、反、挑分别切换；Shift 连选，英文键 A–Z 跳转姓名首字母。灰色行仍可录入，带描边为网站已有正式打卡；网反＝网站感想自动计分，反+＝同时有手动记录（只算一次）。</p>'+(noteError?'<p class="dc-help dc-warning">'+esc(noteError)+'，本站反思暂不显示。</p>':'')+'<div class="dc-import" data-import hidden><p>首行：成员 + 日期列（YYYY-MM-DD）。使用 D（打卡）、R（反思）、C:5（挑战），组合 D+R+C:5；- 清空本格，空白保留。须与现有成员名称完全匹配。</p><button data-copy-template>复制当前表格</button><textarea data-paste-input rows="5" placeholder="在这里粘贴 Excel / 腾讯文档的制表符表格"></textarea><button data-apply-paste>检查并应用</button><button data-cancel-paste>取消</button></div><div data-totals class="dc-totals"></div><div data-grid></div><div class="dc-savebar"><span data-status role="status"></span><button class="dc-primary" data-save>保存全部</button></div>';
     host.querySelectorAll("[data-period]").forEach(btn=>btn.onclick=()=>{
       const type=btn.dataset.period;
       if(type==="custom"){host.querySelector("[data-custom]").hidden=false;return}

@@ -422,7 +422,7 @@ export async function openPersonalAnalysisReport(profile,fallbackCheckins=[],opt
                   .then(result=>result.error?[]:result.data||[])
               : Promise.resolve([]))
           : loadProfileCheckins(sb,profile),
-        profile.member_id?loadDailyActivityReports(sb,{memberId:profile.member_id}).then(data=>({data,error:null}),error=>({data:[],error})):Promise.resolve({data:[],error:null})
+        loadDailyActivityReports(sb,profile.member_id?{memberId:profile.member_id}:{profileId:profile.id}).then(data=>({data,error:null}),error=>({data:[],error}))
       ]);
       checkins=responses[0] || fallbackCheckins;
       const result=responses[1];
