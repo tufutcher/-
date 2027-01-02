@@ -1,3 +1,5 @@
+import { requireOwnerPassword } from "./admin_security.js";
+
 export async function loadCheckins(sb){
   // PostgREST caps unpaginated reads (normally at 1000 rows).
   // Keep a stable order even when multiple checkins share a timestamp.
@@ -168,6 +170,19 @@ export async function updateImageTags(sb, imageId, tags){
 }
 
 export async function deleteCheckinWithImages(sb, checkinId, userId){
+  const profile=window.state?.profile;
+  const currentUserMatches=window.state?.user?.id===userId;
+  // A stale page may not yet have the new role column in its loaded profile.
+  // Fail closed for admins rather than deleting Storage files before an RLS denial.
+  if(currentUserMatches && profile?.is_admin===true
+    && !Object.prototype.hasOwnProperty.call(profile,"admin_role")){
+    window.showToast?.("管理员权限尚未同步，请刷新页面并重新登录后再删除。","需要刷新","error");
+    return false;
+  }
+  // Route the Owner account through the recoverable, password-verified admin path.
+  if(currentUserMatches && profile?.admin_role === "owner"){
+    return adminDeleteCheckinWithImages(sb, checkinId);
+  }
   const { data: imgs, error: imgErr } = await sb
     .from("checkin_images")
     .select("storage_path")
@@ -204,104 +219,34 @@ export async function deleteCheckinWithImages(sb, checkinId, userId){
   return true;
 }
 export async function adminDeleteCheckinWithImages(sb, checkinId){
-  const { data: imgs, error: imgErr } = await sb
-    .from("checkin_images")
-    .select("storage_path")
-    .eq("checkin_id", checkinId);
+  if(!await requireOwnerPassword(sb, "删除打卡记录及其作品")) return false;
 
-  if(imgErr){
-    window.showToast?.("读取图片失败：" + imgErr.message, "删除失败", "error");
-    return false;
-  }
-
-  const paths = (imgs || []).map(x => x.storage_path).filter(Boolean);
-
-  if(paths.length){
-    const { error: storageErr } = await sb.storage.from("art").remove(paths);
-
-    if(storageErr){
-      window.showToast?.(
-        "图片文件删除失败，数据库记录没有删除。\n" + storageErr.message,
-        "删除失败",
-        "error"
-      );
-      return false;
-    }
-  }
-
-  const { error } = await sb.rpc("admin_delete_checkin_db", {
+  const { data, error } = await sb.rpc("admin_delete_checkin_db", {
     target_checkin_id: checkinId
   });
 
-  if(error){
-    window.showToast?.("数据库记录删除失败：" + error.message, "删除失败");
+  if(error || data !== true){
+    window.showToast?.("删除失败：" + (error?.message || "服务器未确认操作结果"), "删除失败", "error");
     return false;
   }
 
+  // Storage files are retained so the recycle-bin snapshot can be restored.
   return true;
 }
 
 export async function adminPurgeUserData(sb, userId){
-  const { data: profile, error: profileErr } = await sb
-    .from("profiles")
-    .select("avatar_url")
-    .eq("id", userId)
-    .maybeSingle();
+  if(!await requireOwnerPassword(sb, "清理成员网站数据")) return false;
 
-  if(profileErr){
-    window.showToast?.("读取用户资料失败：" + profileErr.message, "清理失败", "error");
-    return false;
-  }
-
-  const { data: imgs, error: imgErr } = await sb
-    .from("checkin_images")
-    .select("storage_path")
-    .eq("user_id", userId);
-
-  if(imgErr){
-    window.showToast?.("读取作品图片失败：" + imgErr.message, "清理失败", "error");
-    return false;
-  }
-
-  const artPaths = (imgs || []).map(x => x.storage_path).filter(Boolean);
-
-  if(artPaths.length){
-    const { error: storageErr } = await sb.storage.from("art").remove(artPaths);
-
-    if(storageErr){
-      window.showToast?.(
-        "作品图片删除失败，数据库记录没有删除。\n" + storageErr.message,
-        "清理失败",
-        "error"
-      );
-      return false;
-    }
-  }
-
-  const avatarPath = getStoragePathFromPublicUrl(profile?.avatar_url, "avatars");
-
-  if(avatarPath){
-    const { error: avatarErr } = await sb.storage.from("avatars").remove([avatarPath]);
-
-    if(avatarErr){
-      window.showToast?.(
-        "头像文件删除失败，数据库记录没有删除。\n" + avatarErr.message,
-        "清理失败",
-        "error"
-      );
-      return false;
-    }
-  }
-
-  const { error: purgeErr } = await sb.rpc("admin_purge_user_db", {
+  const { data, error } = await sb.rpc("admin_purge_user_db", {
     target_user_id: userId
   });
 
-  if(purgeErr){
-    window.showToast?.("数据库清理失败：" + purgeErr.message, "清理失败", "error");
+  if(error || data !== true){
+    window.showToast?.("清理失败：" + (error?.message || "服务器未确认操作结果"), "清理失败", "error");
     return false;
   }
 
+  // Avatar and artwork objects are intentionally kept for recovery.
   return true;
 }
 

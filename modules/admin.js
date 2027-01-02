@@ -1,3 +1,4 @@
+import { isDrawclubOwner } from "../api/admin_security.js";
 import {
   adminDeleteCheckinWithImages,
   adminPurgeUserData,
@@ -238,6 +239,8 @@ export function exportAllProfilesJSON(state){
 export function renderAdminPanel(state){
   const profiles = state.profiles || [];
   const checkins = state.checkins || [];
+  const owner = isDrawclubOwner(state.profile);
+  const roleLabel = owner ? "最高权限管理员 · Owner" : "普通管理员 · Admin";
 
   const totalImages = checkins.reduce((sum, item) => {
     return sum + (item.checkin_images?.length || 0);
@@ -248,9 +251,9 @@ export function renderAdminPanel(state){
       <div class="admin-head">
         <div>
           <div class="glabel">管理员通道</div>
-          <div class="admin-title">社群数据导出</div>
+          <div class="admin-title">社群数据管理</div>
           <div class="admin-subtitle">
-            当前成员 ${profiles.length} 人，打卡 ${checkins.length} 次，作品 ${totalImages} 张。
+            ${roleLabel} · 当前成员 ${profiles.length} 人，打卡 ${checkins.length} 次，作品 ${totalImages} 张。
           </div>
         </div>
       </div>
@@ -258,8 +261,8 @@ export function renderAdminPanel(state){
       <div class="admin-actions">
         <button id="admin-export-csv">导出 Profile CSV</button>
         <button id="admin-export-json" class="secondary">导出完整 JSON</button>
-        <button id="admin-manage-checkins" class="secondary">批量管理打卡</button>
-        <button id="admin-purge-user" class="danger">清理用户痕迹</button>
+        <button id="admin-manage-checkins" class="secondary">查看 / 管理打卡</button>
+        ${owner ? '<button id="admin-purge-user" class="danger">清理用户痕迹</button><button id="admin-recovery" class="secondary">操作日志 / 回收站</button>' : ""}
         <button id="admin-weekly-report">周报生成器</button>
       </div>
     </div>
@@ -273,6 +276,7 @@ export function openAdminCheckinManager(state){
 
   let checkins = [...(state.checkins || [])];
   const profiles = state.profiles || [];
+  const owner = isDrawclubOwner(state.profile);
 
   let selectedUserId = "all";
   let selectedDate = "";
@@ -326,9 +330,7 @@ export function openAdminCheckinManager(state){
             </div>
           </div>
 
-          <button class="admin-checkin-delete danger" data-checkin-id="${item.id}" type="button">
-            删除
-          </button>
+          ${owner ? `<button class="admin-checkin-delete danger" data-checkin-id="${item.id}" type="button">删除</button>` : ""}
         </div>
       `;
     }).join("");
@@ -357,7 +359,7 @@ export function openAdminCheckinManager(state){
 
         const ok = await window.showConfirm?.({
           title: "删除这次打卡？",
-          message: `将删除 ${item?.username || "匿名"} 的这次打卡和所有图片。这个动作不能撤回。`,
+          message: `将删除 ${item?.username || "匿名"} 的这次打卡和所有图片。删除的数据会移入回收站，30天内可以恢复。`,
           confirmText: "删除",
           cancelText: "取消",
           danger: true
@@ -391,7 +393,7 @@ export function openAdminCheckinManager(state){
           window.setState({ checkins: freshCheckins });
         }
 
-        window.showToast?.("这次打卡已经删除。", "已删除", "success");
+        window.showToast?.("这次打卡已移入回收站，30天内可以恢复。", "已移入回收站", "success");
       };
     });
   }
@@ -494,10 +496,14 @@ export function openAdminCheckinManager(state){
 
 // 管理员：清理某个用户在网站内的公开数据
 export function openAdminPurgeUserModal(state){
+  if(!isDrawclubOwner(state.profile)){
+    window.showToast?.("只有最高权限管理员可以清理成员数据。", "权限不足", "error");
+    return;
+  }
   const old = document.getElementById("admin-purge-user-modal");
   if(old) old.remove();
 
-  const profiles = (state.profiles || []).filter(p => p.id !== state.user?.id);
+  const profiles = (state.profiles || []).filter(p => p.id !== state.user?.id && p.is_admin !== true && !["admin","owner"].includes(p.admin_role));
 
   const modal = document.createElement("div");
   modal.id = "admin-purge-user-modal";
@@ -516,7 +522,7 @@ export function openAdminPurgeUserModal(state){
       '<div class="detail-viewer-head">' +
         '<div>' +
           '<div class="detail-author">清理用户痕迹</div>' +
-          '<div class="detail-date">删除作品、头像、打卡记录和个人资料。Auth 用户需要之后去 Supabase 后台删除。</div>' +
+          '<div class="detail-date">将网站内的打卡、作品记录和个人资料移入回收站，30天内可恢复。图片文件保留；登录账号不会删除。</div>' +
         '</div>' +
       '</div>' +
 
@@ -528,7 +534,7 @@ export function openAdminPurgeUserModal(state){
         '</select>' +
 
         '<div class="admin-purge-warning">' +
-          '这个操作会删除该用户在网站里的公开痕迹，但不会删除 Supabase Authentication 里的登录账号。' +
+          '网站记录进入回收站，30天内可恢复；图片文件保留，Supabase Authentication 登录账号不受影响。' +
         '</div>' +
 
         '<button id="admin-purge-confirm" class="danger" type="button">清理这个用户</button>' +
@@ -563,7 +569,7 @@ export function openAdminPurgeUserModal(state){
 
     const ok = await window.showConfirm?.({
       title: "清理这个用户？",
-      message: "将删除「" + username + "」的头像、" + count + " 次打卡、所有作品图片和个人资料。这个动作不能撤回。",
+      message: "将把「" + username + "」的头像资料、" + count + " 次打卡、作品图片记录和个人资料移入回收站，30天内可以恢复。图片文件保留，登录账号不会删除。",
       confirmText: "确认清理",
       cancelText: "取消",
       danger: true
@@ -602,7 +608,7 @@ export function openAdminPurgeUserModal(state){
     modal.remove();
 
     window.showToast?.(
-      "网站内数据已清理。现在可以去 Supabase Authentication 删除这个用户账号。",
+      "网站内数据已移入回收站，30天内可以恢复。Supabase Authentication 登录账号未删除。",
       "清理完成",
       "success"
     );

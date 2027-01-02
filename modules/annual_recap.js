@@ -1,3 +1,4 @@
+import { requireOwnerPassword, isDrawclubOwner } from "../api/admin_security.js";
 import {loadAnnualRecapSource,saveAnnualRecapSettings,previewAnnualMemberPurge,purgeAnnualMember} from "../api/annual_recap.js";
 import {annualDay,buildAnnualRoster,annualMemberData,knownStatsStart,COMMUNITY_STATS_START} from "./annual_recap_data.js";
 import {annualPoster,ANNUAL_WIDTH,escAnnual,balanceAnnualPoster,fitAnnualArtwork} from "./annual_recap_poster.js";
@@ -89,7 +90,7 @@ function makeArtUrls(items){
   return Object.fromEntries(ART_SIDES.map(side=>[side,items[side]?(items[side].url||URL.createObjectURL(items[side].blob)):""]));
 }
 function releaseArtUrls(urls){for(const url of Object.values(urls||{}))if(url?.startsWith("blob:"))URL.revokeObjectURL(url);}
-function reportCloudWarning(warning){if(warning)window.showToast?.(warning,"作品已保存，旧文件需核对","error");}
+function reportCloudWarning(warning){if(warning)window.showToast?.(warning,"作品历史版本已保留","success");}
 
 async function waitImage(img){
   if(img.complete)return img.naturalWidth>0;
@@ -118,6 +119,7 @@ export async function saveAnnualArtFile(d,side,file,expectedRevision=undefined){
 export async function removeAnnualArt(d,side,expectedRevision=undefined){
   if(!ART_SIDES.includes(side))throw new Error("未知作品位置");
   if(adminCloud()){
+    if(!await requireOwnerPassword(window.__sb,"移除年度回顾作品"))throw new Error("已取消操作");
     const result=await writeCloudArt(window.__sb,d,side,null,{expectedRevision});
     reportCloudWarning(result.warning);
     try{await saveReportUploads(artKey(d,side),[]);}catch(e){console.warn("local backup cleanup",e);}
@@ -176,6 +178,7 @@ function yearOptions(roster,chosen){
 }
 async function openPreview(d,{yearChange=null,yearOptionsHtml="",onArtChange=null}={}){
   await ensureCss();
+  const canRemoveArt = !adminCloud() || isDrawclubOwner();
   const old=document.getElementById("annual-recap-preview");
   if(old){if(old.__close)old.__close();if(old.isConnected)return;}
   const modal=document.createElement("div");
@@ -183,8 +186,8 @@ async function openPreview(d,{yearChange=null,yearOptionsHtml="",onArtChange=nul
   modal.innerHTML='<div class="ar-dialog ar-preview-dialog"><div class="ar-toolbar"><h2>年度回顾 · '+escAnnual(d.name)+'</h2>'+
     '<div class="ar-tools">'+(yearChange?'<select id="ar-preview-year" aria-label="回顾年份">'+yearOptionsHtml+'</select>':"")+
     '<button type="button" id="ar-view-square" aria-pressed="false">QQ 方形预览</button><button type="button" id="ar-preview-refresh">刷新作品</button>'+
-    '<button type="button" data-ar-upload="first">上传首次作品</button><button type="button" data-ar-remove="first" hidden>移除首次</button>'+
-    '<button type="button" data-ar-upload="last">上传末次作品</button><button type="button" data-ar-remove="last" hidden>移除末次</button>'+
+    '<button type="button" data-ar-upload="first">上传首次作品</button>'+(canRemoveArt?'<button type="button" data-ar-remove="first" hidden>移除首次</button>':"")+
+    '<button type="button" data-ar-upload="last">上传末次作品</button>'+(canRemoveArt?'<button type="button" data-ar-remove="last" hidden>移除末次</button>':"")+
     '<input type="file" id="ar-art-file" accept="image/*" hidden><button type="button" id="ar-export-one" class="ar-primary">导出 PNG</button><button type="button" id="ar-preview-close">关闭</button></div></div>'+
     '<div id="ar-preview-dimensions" class="ar-status"></div><div class="ar-preview-scroll"></div></div>';
   document.body.appendChild(modal);
@@ -209,7 +212,7 @@ async function openPreview(d,{yearChange=null,yearOptionsHtml="",onArtChange=nul
   }
   function redraw(){
     releaseArtUrls(urls);urls=makeArtUrls(art);
-    ART_SIDES.forEach(side=>{modal.querySelector('[data-ar-remove="'+side+'"]').hidden=!art[side];});
+    ART_SIDES.forEach(side=>{const remove=modal.querySelector('[data-ar-remove="'+side+'"]');if(remove)remove.hidden=!canRemoveArt||!art[side];});
     scroll.classList.toggle("ar-square-preview",squareMode);
     const toggle=modal.querySelector("#ar-view-square");
     toggle.textContent=squareMode?"完整海报预览":"QQ 方形预览";
@@ -329,7 +332,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
     pendingArt=null;
   }
   function artCell(d,side){
-    const entry=artCache.get(d.key),item=entry?.art?.[side],url=entry?.urls?.[side];
+    const entry=artCache.get(d.key),item=entry?.art?.[side],url=entry?.urls?.[side],owner=isDrawclubOwner();
     const label=side==="first"?"首次作品":"末次作品";
     const date=(side==="first"?d.draw[0]:d.draw[d.draw.length-1])?.date||"";
     const title=d.name+" · "+label+(date?" · "+date:"")+(item?" · "+item.name:"")+(entry?.error?" · "+entry.error.message:"");
@@ -337,7 +340,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
     const disabled=busy||!cloudReady||!entry?.art||Boolean(entry?.error);
     return '<div class="ar-list-art-slot"><button type="button" class="ar-list-art-pick'+(url?' has-art':'')+'" data-list-art="'+side+'" title="'+escAnnual(title+(url?" · 点击更换":" · 点击上传"))+'" aria-label="'+escAnnual(title+(url?" 更换":" 上传"))+'" '+(disabled?"disabled":"")+'>'+
       (url?'<img loading="lazy" decoding="async" src="'+escAnnual(url)+'" alt="'+escAnnual(label)+'"><span class="ar-list-art-replace">更换</span>':'<span>'+state+'</span>')+'</button>'+
-      (url?'<button class="ar-list-art-remove" type="button" data-list-remove="'+side+'" title="移除'+label+'" aria-label="'+escAnnual(d.name+" 移除"+label)+'" '+(disabled?"disabled":"")+'>×</button>':"")+'</div>'+
+      (url&&owner?'<button class="ar-list-art-remove" type="button" data-list-remove="'+side+'" title="移除'+label+'" aria-label="'+escAnnual(d.name+" 移除"+label)+'" '+(disabled?"disabled":"")+'>×</button>':"")+'</div>'+
       (item?'<span class="ar-cloud-mark '+(item.cloud?'is-cloud':'')+'">'+(item.cloud?"云端":"本机待同步")+'</span>':"")+
       (date?'<span class="ar-list-art-date">'+escAnnual(date.slice(5))+'</span>':"")+(entry?.error?'<span class="ar-cloud-error" title="'+escAnnual(entry.error.message)+'">'+escAnnual(entry.error.message)+'</span>':"");
   }
@@ -393,7 +396,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
     finally{lock(false);}
   };
   async function clearListArt(member,side){
-    if(busy||!cloudReady||!ART_SIDES.includes(side))return;
+    if(busy||!cloudReady||!isDrawclubOwner()||!ART_SIDES.includes(side))return;
     const entry=artCache.get(member.key);if(!entry?.art||entry.error)return;
     const label=side==="first"?"首次作品":"末次作品";
     if(!window.confirm("移除「"+member.name+"」的"+label+"？仅移除年报配图，不影响打卡墙。"))return;
@@ -441,17 +444,17 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
       member.key==="profile:"+own;
   }
   async function clearMember(member){
-    if(busy||!source||protectedMember(member)||!window.state?.profile?.is_admin)return;
+    if(busy||!source||protectedMember(member)||!isDrawclubOwner())return;
     if(changed.size||startDirty){notify("请先保存日期设置，再执行清理。");return;}
     lock(true);
     let committed=false;
     try{
       status("正在核对「"+member.name+"」的全部关联记录…");
       const plan=await previewAnnualMemberPurge(window.__sb,member.key);
-      const message="将永久清理「"+member.name+"」的所有年份网站记录：\n\n"+
+      const message="将把「"+member.name+"」的所有年份网站记录移入回收站：\n\n"+
         "成员档案 "+plan.members.length+" 条、个人资料 "+plan.profiles.length+" 条\n"+
         "打卡 "+plan.checkins.length+" 条、周报成员记录 "+plan.items.length+" 条、作品图片 "+plan.images.length+" 张。\n\n"+
-        "相关经验值和徽章将重新计算；不会删除整份周报或 Supabase Authentication 登录账号。此操作不可撤销。";
+        "相关经验值和徽章将重新计算；不会删除整份周报或 Supabase Authentication 登录账号。数据可在 30 天内恢复。";
       // Native confirmation is above the annual overlay and cannot be obscured.
       if(!window.confirm(message)){showReady();return;}
       const typed=window.prompt("为防止误删，请输入完整成员昵称以确认清理：");
@@ -481,7 +484,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
         inferredStart=inferredStatsStart(roster,year);
       }catch(e){warnings.push("重新读取数据库失败，请刷新核对："+e.message);}
       document.getElementById("annual-badge-wall")?.remove();
-      status("「"+member.name+"」的网站数据库记录已清理，年度经验值及徽章墙已更新。"+(warnings.length?"\n部分文件或刷新需核对：\n"+warnings.join("\n"):"")+(plan.profiles.length?"\n登录账号如需删除，请到 Supabase Authentication 操作。":""),warnings.length>0);
+      status("「"+member.name+"」的数据已移入回收站，年度经验值及徽章墙已更新。"+(result.retained_file_count?"\n相关图片文件已保留，可随数据恢复。":"")+(warnings.length?"\n部分文件或刷新需核对：\n"+warnings.join("\n"):"")+(plan.profiles.length?"\n登录账号未删除，仍可在 Supabase Authentication 中管理。":""),warnings.length>0);
     }catch(e){status((committed?"数据库已清理，后续更新失败：":"清理未确认完成：")+e.message,true);}
     finally{lock(false);}
   }
@@ -557,7 +560,7 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
       (d.joinConflict?'<span class="ar-warn" title="入群日期晚于统计期内的实际记录，仍保留这些记录">日期冲突</span>':!d.joinDate&&d.firstInYear?'<span class="ar-warn" title="按最早可用记录估算">估算</span>':"")+'</td>'+
       '<td>'+d.draw.length+'</td><td>'+e.months+'</td><td><span class="ar-qualification '+(e.qualified?'is-qualified':'')+'">'+(e.reason==="normal"?"达标":e.reason==="exception"?"集中创作":e.reason==="empty"?"无数据":selected.has(d.key)?"手动豁免":"未达标")+'</span></td><td>'+d.reflect.length+'</td><td>'+d.challenge.length+'</td><td>'+d.xp+'</td><td>'+d.achievements.length+'</td>'+
       '<td class="ar-list-art-cell" data-list-art-cell="first">'+artCell(d,"first")+'</td><td class="ar-list-art-cell" data-list-art-cell="last">'+artCell(d,"last")+'</td>'+
-      '<td>'+(protectedMember(d)?'<span class="ar-protected">受保护</span>':'<button type="button" class="ar-purge" data-purge title="永久清理该成员所有年份的网站记录">清理痕迹</button>')+'</td></tr>';}).join("")||
+      '<td>'+(protectedMember(d)?'<span class="ar-protected">受保护</span>':isDrawclubOwner()?'<button type="button" class="ar-purge" data-purge title="移入回收站，30天内可恢复">清理痕迹</button>':'<span class="ar-protected">仅 Owner 可清理</span>')+'</td></tr>';}).join("")||
       '<tr><td colspan="13">没有符合筛选条件的成员。</td></tr>';
     controls();hydrateArt(shown);
   }
