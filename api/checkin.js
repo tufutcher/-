@@ -170,8 +170,17 @@ export async function updateImageTags(sb, imageId, tags){
 }
 
 export async function deleteCheckinWithImages(sb, checkinId, userId){
+  const profile=window.state?.profile;
+  const currentUserMatches=window.state?.user?.id===userId;
+  // A stale page may not yet have the new role column in its loaded profile.
+  // Fail closed for admins rather than deleting Storage files before an RLS denial.
+  if(currentUserMatches && profile?.is_admin===true
+    && !Object.prototype.hasOwnProperty.call(profile,"admin_role")){
+    window.showToast?.("管理员权限尚未同步，请刷新页面并重新登录后再删除。","需要刷新","error");
+    return false;
+  }
   // Route the Owner account through the recoverable, password-verified admin path.
-  if(window.state?.profile?.admin_role === "owner" && window.state?.user?.id === userId){
+  if(currentUserMatches && profile?.admin_role === "owner"){
     return adminDeleteCheckinWithImages(sb, checkinId);
   }
   const { data: imgs, error: imgErr } = await sb
