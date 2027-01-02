@@ -3,7 +3,8 @@ import { deleteWeeklyProxyCheckinAfterFill } from "../api/weekly_report.js";
 import {
   createCheckin,
   addCheckinImage,
-  loadCheckins
+  loadCheckins,
+  adminDeleteCheckinWithImages
 } from "../api/checkin.js";
 import {
   buildArtworksFromCheckins,
@@ -738,9 +739,13 @@ async function submitCheckin(modal){
   const saved = await saveImageRecords(sb, checkin, user, uploadedImages);
 
   if(!saved){
-    await rollbackCheckin(sb, checkin, user.id, uploadedImages);
+    const rolledBack = await rollbackCheckin(sb, checkin, user.id, uploadedImages);
     setSubmitState(btn, false, "提交打卡");
-    window.showToast?.("图片记录保存失败，本次打卡已取消。", "保存失败", "error");
+    if(rolledBack){
+      window.showToast?.("图片记录保存失败，本次打卡已取消。", "保存失败", "error");
+    }else{
+      window.showToast?.("回滚未完成，部分记录可能仍在页面或回收站中，请检查后重试。", "需要检查", "error");
+    }
     return;
   }
 
@@ -874,8 +879,25 @@ async function rollbackUploadedImages(sb, uploadedImages){
 }
 
 async function rollbackCheckin(sb, checkin, userId, uploadedImages){
-  await rollbackUploadedImages(sb, uploadedImages);
-  await sb.from("checkins").delete().eq("id", checkin.id).eq("user_id", userId);
+  const isOwner = window.state?.profile?.admin_role === "owner"
+    && window.state?.user?.id === userId;
+  if(isOwner){
+    // Owner deletions must pass password verification and remain recoverable.
+    return await adminDeleteCheckinWithImages(sb, checkin.id);
+  }
+
+  const {data,error}=await sb.from("checkins")
+    .delete()
+    .eq("id",checkin.id)
+    .eq("user_id",userId)
+    .select("id")
+    .maybeSingle();
+  if(error || !data){
+    console.error("check-in rollback failed:",error);
+    return false;
+  }
+  await rollbackUploadedImages(sb,uploadedImages);
+  return true;
 }
 
 async function refreshCheckins(sb){
