@@ -513,7 +513,7 @@ create or replace function public.admin_sync_weekly_report_proxies(
   p_report_id uuid,
   p_item_id uuid,
   p_checkin_ids uuid[]
-) returns integer language plpgsql security definer set search_path = '' as $
+) returns integer language plpgsql security definer set search_path = '' as $$
 declare
   deleted_count integer := 0;
 begin
@@ -549,7 +549,7 @@ begin
   get diagnostics deleted_count = row_count;
   return deleted_count;
 end;
-$;
+$$;
 revoke all on function public.admin_sync_weekly_report_proxies(uuid,uuid,uuid[]) from public, anon;
 grant execute on function public.admin_sync_weekly_report_proxies(uuid,uuid,uuid[]) to authenticated;
 
