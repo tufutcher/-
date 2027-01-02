@@ -67,6 +67,16 @@ async function loadProfileData(profile){
   return await loadProfileCheckins(sb, profile);
 }
 
+// Identity changes may modify the current user's profile, check-in ownership and wall grouping.
+window.refreshDrawclubIdentity=async()=>{
+  const current=await getCurrentUser(sb);
+  const profile=current?await loadProfile(current.id):null;
+  if(current&&!profile)throw new Error("个人资料刷新失败");
+  const [profiles,checkins,profileCheckins]=await Promise.all([loadProfiles(),loadCheckins(sb),loadProfileData(profile)]);
+  window.__user=profile?current:null;
+  setState({user:profile?current:null,profile,profiles,checkins,profileCheckins});
+};
+
 // 渲染函数（唯一入口）
 function render(){
   const app = document.getElementById("app");
@@ -82,15 +92,15 @@ function render(){
       bindWallEvents();
 
       openAuthModal(sb, async (user) => {
-        window.__user = user;
-        setState({ user });
-
         const profile = await loadProfile(user.id);
+        if(!profile){showToast("账号资料读取失败，请重新登录。","未完成","error");return}
+        window.__user = user;
         const profiles = await loadProfiles();
 
     const profileCheckins = await loadProfileData(profile);
     
     setState({
+      user,
       profile,
       profiles,
       profileCheckins,
@@ -173,15 +183,15 @@ function renderFab(){
       openCheckinModal();
     } else {
       openAuthModal(sb, async (user) => {
-        window.__user = user;
-        setState({ user });
-
         const profile = await loadProfile(user.id);
+        if(!profile){showToast("账号资料读取失败，请重新登录。","未完成","error");return}
+        window.__user = user;
         const profiles = await loadProfiles();
 
         const profileCheckins = await loadProfileData(profile);
         
         setState({
+          user,
           profile,
           profiles,
           profileCheckins
@@ -206,10 +216,10 @@ async function start(){
   const profiles = await loadProfiles();
   const profileCheckins = profile ? await loadProfileData(profile) : [];
 
-  window.__user = user;
+  window.__user = profile ? user : null;
 
   setState({
-    user,
+    user: profile ? user : null,
     profile,
     checkins,
     profiles,

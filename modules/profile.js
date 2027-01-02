@@ -1,3 +1,4 @@
+import {mountSelfRename} from "./identity.js";
 import {mountProfileGoals} from "./goals.js";
 import { TAG_CATEGORIES } from "./checkin_modal.js";
 import { state } from "../core/state.js";
@@ -16,6 +17,8 @@ import {
   buildArtworksFromCheckins,
   getArtworkCover
 } from "./artwork.js";
+
+const identityText=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
 
 const PIE_COLORS = ["#1a1a1a", "#5b8def", "#f0a13c", "#4cb38f"];
 let profileCalendarDate = new Date();
@@ -233,13 +236,13 @@ function renderArchiveContent(items){
   return renderGalleryView(items);
 }
 
-function renderArchiveCard(tagCount, topTags, visibleMine){
+function renderArchiveCard(tagCount, topTags, visibleMine,profile){
   const tagsHtml = topTags.length
     ? topTags.map(t => '<span>' + t[0] + ' ×' + t[1] + '</span>').join("")
     : '<span class="muted">这个范围内还没有标签记录</span>';
 
   return `
-    <div class="card archive-card">
+    <div class="card archive-card" data-profile-id="${identityText(profile?.id)}" data-member-id="${identityText(profile?.member_id)}">
       <div class="archive-top">
         <div class="archive-title">${dataModeTitle()}创作分析</div>
 
@@ -467,11 +470,11 @@ export function renderProfile(state, options = {}){
   const topTags = Object.entries(tagCount).sort((a,b) => b[1] - a[1]).slice(0,6);
   const avatarUrl = profile?.avatar_url;
   const username = profile?.username || "匿名";
-  const avatarLetter = username.trim().slice(0, 1) || "匿";
+  const avatarLetter = [...username.trim()][0] || "匿";
   
   const profileAvatarHtml = avatarUrl
     ? '<img class="avatar-lg" id="avatar-img" src="' + avatarUrl + '" style="background:transparent;">'
-    : '<div class="avatar-lg profile-avatar-fallback" id="avatar-img">' + avatarLetter + '</div>';
+    : '<div class="avatar-lg profile-avatar-fallback" id="avatar-img">' + identityText(avatarLetter) + '</div>';
 
   const subtitle = readonly
     ? "留下了 " + mine.length + " 次打卡，" + stats.totalImages + " 张作品。"
@@ -503,10 +506,11 @@ export function renderProfile(state, options = {}){
         '</button>' +
 
         '<div class="profile-copy">' +
-          '<div class="profile-greeting">' + greeting + '</div>' +
+          '<div class="profile-greeting">' + identityText(greeting) + '</div>' +
           '<div class="profile-subtitle">' + subtitle + '</div>' +
           '<button type="button" class="profile-analysis-trigger">生成个人创作分析报告</button>' +
           avatarActionHtml +
+          (!readonly ? '<div data-self-rename-host></div>' : '') +
         '</div>' +
 
         avatarInputHtml +
@@ -550,7 +554,7 @@ export function renderProfile(state, options = {}){
       '</div>' +
     '</div>' +
 
-    renderArchiveCard(tagCount, topTags, visibleMine);
+    renderArchiveCard(tagCount, topTags, visibleMine,profile);
 
   if(!skipBind){
     setTimeout(() => bindProfileEvents(state, mine, { readonly, userId: targetUserId }), 0);
@@ -563,6 +567,7 @@ function bindProfileEvents(state, mine, options = {}){
   const readonly = !!options.readonly;
   const goalHost=document.querySelector("#app [data-profile-goals]");
   const goalProfile=getProfileByUserId(state,options.userId);
+  if(!readonly&&goalProfile)mountSelfRename(document.querySelector("#app [data-self-rename-host]"),goalProfile);
   if(goalHost&&goalProfile)void mountProfileGoals(goalHost,{profile:goalProfile,readonly,mode:profileDataMode,checkins:mine});
   document.querySelectorAll(".profile-analysis-trigger").forEach(button => {
     button.onclick = () => {
