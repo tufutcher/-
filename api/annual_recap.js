@@ -32,7 +32,7 @@ export async function saveAnnualRecapSettings(sb,year,statsStart,changes){
 export async function previewAnnualMemberPurge(sb,key){
   const {data,error}=await sb.rpc("admin_purge_annual_member",{p_key:key,p_expected:null});
   if(error){
-    if(["PGRST202","42883"].includes(error.code))throw new Error("请先在 Supabase SQL Editor 执行 supabase-annual-member-purge-migration.sql。");
+    if(["PGRST202","42883"].includes(error.code))throw new Error("请先在 Supabase SQL Editor 执行 supabase-admin-permissions-migration.sql。");
     throw new Error(error.message);
   }
   if(!data||data.key!==key||!["members","profiles","checkins","items","images"].every(k=>Array.isArray(data[k])))throw new Error("清理预览返回异常，未执行删除");
