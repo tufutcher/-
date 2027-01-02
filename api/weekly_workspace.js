@@ -59,7 +59,7 @@ export function savePayload(report,version,removeIds=[]){
 }
 function rpcError(error){
   const msg=String(error?.message||error||"未知错误");
-  if(["PGRST202","42883"].includes(error?.code))return Object.assign(new Error("请先执行 supabase-weekly-workspace-migration.sql，旧版保存已停用。"),{definite:true});
+  if(["PGRST202","42883"].includes(error?.code))return Object.assign(new Error("请先执行 supabase-daily-activity-migration.sql，旧周报保存已停用。"),{definite:true});
   if(error?.code==="40001"||msg.includes("WEEKLY_CONFLICT"))return Object.assign(new Error("云端记录已被其他管理员修改。你的草稿仍在本机，请导出草稿并重新载入后核对。"),{conflict:true});
   return Object.assign(new Error(msg),{definite:/^[0-9A-Z]{5}$/.test(error?.code||"") && !String(error.code).startsWith("08")});
 }
@@ -70,7 +70,7 @@ export async function loadWeeklyWorkspace(sb,id){
   return data;
 }
 export async function commitWeeklyWorkspace(sb,payload){
-  const {data,error}=await sb.rpc("save_drawclub_weekly_workspace",payload);
+  const {data,error}=await sb.rpc("save_drawclub_archive_poster",payload);
   if(error)throw rpcError(error);
   if(!data?.report?.id||!data.version||!Array.isArray(data.items))throw new Error("结果未确认，请原样重试；不要清除草稿。");
   return data;

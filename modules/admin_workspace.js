@@ -1,6 +1,7 @@
 import {isDrawclubAdmin,isDrawclubOwner,requireOwnerPassword} from "../api/admin_security.js";
 import {exportAllProfilesCSV,exportAllProfilesJSON,openAdminCheckinManager,openAdminPurgeUserModal} from "./admin.js";
-import {openWeeklyWorkspaceList} from "./weekly_workspace.js";
+import {openDailyWorkspace} from "./weekly_workspace.js";
+import {findOrCreateMember} from "../api/weekly_report.js";
 import {openWeeklyReportManager} from "./weekly_report.js";
 import {openWeeklyXpOverview} from "./weekly_xp.js";
 import {openAdminRecovery} from "./admin_recovery.js";
@@ -19,7 +20,7 @@ const tools=[
   {key:"month",label:"月度排行榜",icon:"▥",desc:"月度经验值汇总"},
   {key:"achievements",label:"成就展柜",icon:"◇",desc:"查看年度成就分布"},
   {key:"annual",label:"年度回顾",icon:"▤",desc:"历史年报与作品"},
-  {key:"legacy",label:"传统报告编辑器",icon:"▨",desc:"代表图、总结和海报"},
+  {key:"legacy",label:"历史海报档案",icon:"▨",desc:"代表图、总结和传统海报编辑器"},
   {key:"roles",label:"管理员权限",icon:"⊙",desc:"Owner 专属角色设置",owner:true},
   {key:"recovery",label:"操作日志与回收站",icon:"↶",desc:"Owner 专属恢复与审计",owner:true},
   {key:"exports",label:"数据导出",icon:"↓",desc:"CSV / JSON"}
@@ -36,9 +37,9 @@ export function openAdminWorkspace(state=window.state){
   function newHost(){
     // Detach prior page completely. A late response cannot overwrite another view.
     const old=main.querySelector(".dc-content"),host=document.createElement("div");
-    host.className="dc-content";old.replaceWith(host);main.scrollTop=0;return host;
+    host.className="dc-content";old.dailyCleanup?.();old.replaceWith(host);main.scrollTop=0;return host;
   }
-  const close=()=>{root.remove()};
+  const close=()=>{main.querySelector(".dc-content")?.dailyCleanup?.();root.remove()};
   root.querySelectorAll("[data-close]").forEach(btn=>btn.onclick=close);
   root.querySelector("[data-mobile-home]").onclick=()=>go("home");
   root.querySelector("nav").onclick=e=>{const btn=e.target.closest("[data-nav]");if(btn)go(btn.dataset.nav)};
@@ -57,7 +58,7 @@ export function openAdminWorkspace(state=window.state){
     root.querySelectorAll("[data-nav]").forEach(b=>b.classList.toggle("active",b.dataset.nav===key));
     const host=newHost();
     if(key==="home")return home(host);
-    if(key==="entry")return openWeeklyWorkspaceList(host);
+    if(key==="entry")return openDailyWorkspace(host);
     if(key==="members")return membersPage(host);
     if(key==="roles")return rolesPage(host);
     if(key==="exports"){
@@ -93,7 +94,7 @@ export function openAdminWorkspace(state=window.state){
 }
 
 async function membersPage(host){
-  host.innerHTML='<div class="dc-pagehead"><div><h2>成员管理</h2><p>修改入群日期或查询成员记录。</p></div><button data-refresh>刷新</button></div><input type="search" data-search placeholder="搜索成员"><div data-members class="dc-list">读取中…</div>';
+  host.innerHTML='<div class="dc-pagehead"><div><h2>成员管理</h2><p>修改入群日期或查询成员记录。</p></div><div class="dc-toolbar"><button data-new-member>＋ 新成员</button><button data-refresh>刷新</button></div></div><input type="search" data-search placeholder="搜索成员"><div data-members class="dc-list">读取中…</div>';
   const box=host.querySelector("[data-members]");let source,query="";
   async function load(){
     box.textContent="读取成员名册…";
@@ -135,6 +136,11 @@ async function membersPage(host){
       }
     };
   }
+  host.querySelector("[data-new-member]").onclick=async e=>{
+    const name=prompt("请输入新成员昵称");if(!name?.trim())return;
+    if(!await confirmAction("新增名册成员","添加「"+name.trim()+"」到成员名册？"))return;
+    e.target.disabled=true;try{const member=await findOrCreateMember(window.__sb,name.trim());if(!member)throw new Error("无法新增成员");msg("成员已在名册中","success");await load()}catch(error){msg(error.message)}finally{e.target.disabled=false}
+  };
   host.querySelector("[data-refresh]").onclick=load;
   host.querySelector("[data-search]").oninput=e=>{query=e.target.value;render()};
   await load();

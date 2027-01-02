@@ -1,12 +1,10 @@
 import {
   loadWeeklyReports,
-  createWeeklyReport,
-  deleteWeeklyReport
+  createWeeklyReport
 } from "../api/weekly_report.js";
 
 import { openWeeklyEditor } from "./weekly_editor.js";
 import { openWeeklyXpOverview } from "./weekly_xp.js";
-import { isDrawclubOwner } from "../api/admin_security.js";
 
 let weeklyReportsCache = [];
 
@@ -26,8 +24,8 @@ export async function openWeeklyReportManager(){
 
   <div class="weekly-manager-head">
     <div>
-      <h2>报告生成器</h2>
-      <p>创建报告后，在编辑器里设置日期、主题色、成员记录和本期事件。</p>
+      <h2>历史海报档案</h2>
+      <p>保留旧周报的代表图、总结与排版，可继续制作海报；这里不再参与活动统计。</p>
     </div>
 
     <button id="weekly-close" type="button">
@@ -43,7 +41,7 @@ export async function openWeeklyReportManager(){
       <button id="weekly-xp-show" type="button">月度经验值</button>
       <button id="weekly-annual-recap" type="button">年度回顾</button>
       <button id="weekly-create" type="button">
-        创建报告
+        制作海报
       </button>
 
       <button id="weekly-refresh" type="button">
@@ -114,7 +112,6 @@ async function renderWeeklyReportList(){
     return;
   }
 
-  const owner = isDrawclubOwner();
   list.innerHTML = weeklyReportsCache.map(report => {
     const count = report.weekly_report_items?.length || 0;
 
@@ -134,7 +131,7 @@ async function renderWeeklyReportList(){
       编辑
     </button>
 
-    ${owner ? `<button data-weekly-delete="${report.id}" type="button">删除</button>` : ""}
+
   </div>
 
 </div>
@@ -159,46 +156,7 @@ function bindWeeklyListEvents(){
       };
     });
 
-  document
-    .querySelectorAll("[data-weekly-delete]")
-    .forEach(btn => {
-      btn.onclick = async () => {
-        const reportId = btn.dataset.weeklyDelete;
 
-        const ok = await window.showConfirm?.({
-          title: "删除报告？",
-          message: "这份周报及其成员记录将移入回收站，30天内可以恢复。",
-          confirmText: "删除",
-          cancelText: "取消"
-        });
-
-        if(!ok){
-          return;
-        }
-
-        const success = await deleteWeeklyReport(
-          window.__sb,
-          reportId
-        );
-        if(success === null) return;
-
-        if(success){
-          window.showToast?.(
-            "报告已移入回收站，可在30天内恢复",
-            "完成",
-            "success"
-          );
-
-          await renderWeeklyReportList();
-        }else{
-          window.showToast?.(
-            "删除失败",
-            "错误",
-            "error"
-          );
-        }
-      };
-    });
 }
 
 async function handleCreateWeeklyReport(){
