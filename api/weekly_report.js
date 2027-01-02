@@ -201,26 +201,12 @@ export async function saveWeeklyReportItems(sb, reportId, items){
 
   if(removed.length){
     const removedIds = removed.map(item => item.id);
-    const { error: proxyDeleteError } = await sb
-      .from("checkins")
-      .delete()
-      .eq("source", "weekly_report")
-      .eq("weekly_report_id", reportId)
-      .in("weekly_report_item_id", removedIds)
-      .is("user_id", null)
-      .is("claimed_at", null);
-    if(proxyDeleteError){
-      window.showToast?.("移除成员前清理周报占位失败：" + proxyDeleteError.message, "保存失败", "error");
-      return null;
-    }
-
-    const { error: itemDeleteError } = await sb
-      .from("weekly_report_items")
-      .delete()
-      .eq("report_id", reportId)
-      .in("id", removedIds);
-    if(itemDeleteError){
-      window.showToast?.("删除周报成员失败：" + itemDeleteError.message, "保存失败", "error");
+    const { data, error } = await sb.rpc("admin_remove_weekly_report_items", {
+      p_report_id: reportId,
+      p_item_ids: removedIds
+    });
+    if(error || Number(data?.items_deleted || 0) !== removedIds.length){
+      window.showToast?.("删除周报成员失败：" + (error?.message || "服务器未确认全部记录"), "保存失败", "error");
       return null;
     }
   }

@@ -465,6 +465,48 @@ $$;
 revoke all on function public.admin_delete_weekly_report(uuid) from public, anon;
 grant execute on function public.admin_delete_weekly_report(uuid) to authenticated;
 
+create or replace function public.admin_remove_weekly_report_items(
+  p_report_id uuid,
+  p_item_ids uuid[]
+) returns jsonb language plpgsql security definer set search_path = '' as $
+declare
+  proxy_count integer := 0;
+  item_count integer := 0;
+begin
+  perform public.drawclub_require_owner();
+  if p_report_id is null or not exists(select 1 from public.weekly_reports where id = p_report_id) then
+    raise exception 'Weekly report not found';
+  end if;
+  if p_item_ids is null or cardinality(p_item_ids) = 0 then
+    raise exception 'No weekly report items selected';
+  end if;
+  if exists(
+    select 1 from unnest(p_item_ids) as requested(id)
+    where not exists(
+      select 1 from public.weekly_report_items w
+      where w.id = requested.id and w.report_id = p_report_id
+    )
+  ) then raise exception 'A selected item does not belong to this report'; end if;
+
+  perform set_config('app.drawclub_operation_id', gen_random_uuid()::text, true);
+  delete from public.checkins
+  where weekly_report_id = p_report_id
+    and weekly_report_item_id = any(p_item_ids)
+    and source = 'weekly_report'
+    and user_id is null
+    and claimed_at is null;
+  get diagnostics proxy_count = row_count;
+
+  delete from public.weekly_report_items
+  where report_id = p_report_id and id = any(p_item_ids);
+  get diagnostics item_count = row_count;
+
+  return jsonb_build_object('items_deleted',item_count,'proxy_checkins_deleted',proxy_count);
+end;
+$;
+revoke all on function public.admin_remove_weekly_report_items(uuid,uuid[]) from public, anon;
+grant execute on function public.admin_remove_weekly_report_items(uuid,uuid[]) to authenticated;
+
 create or replace function public.admin_purge_annual_member(p_key text, p_expected jsonb default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
