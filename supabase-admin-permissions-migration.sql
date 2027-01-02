@@ -73,6 +73,25 @@ create trigger guard_drawclub_admin_role
 before insert or update of is_admin, admin_role on public.profiles
 for each row execute function public.guard_drawclub_admin_role();
 
+-- Keep a user's member identity immutable through client-side profile updates.
+-- Otherwise a member could reassign their own member_id and remove another member's
+-- unclaimed weekly proxy check-ins through the self-service DELETE policy.
+create or replace function public.guard_drawclub_profile_member_id()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if current_user in ('anon','authenticated')
+    and new.member_id is distinct from old.member_id then
+    raise exception 'Member identity is managed by the project; contact an administrator';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists guard_drawclub_profile_member_id on public.profiles;
+create trigger guard_drawclub_profile_member_id
+before update of member_id on public.profiles
+for each row execute function public.guard_drawclub_profile_member_id();
+
 create or replace function public.guard_drawclub_owner_profile_delete()
 returns trigger language plpgsql set search_path = '' as $$
 begin
