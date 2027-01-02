@@ -7,6 +7,7 @@
 @import "./weekly_patch.css";
 @import "./artwork_progress.css";
 @import "./goals.css";
+@import "./identity.css";
 
 *{box-sizing:border-box;}
 body{

@@ -72,10 +72,8 @@ function getProfile(userId, username, memberId){
   const identified = allProfiles.find(p => userId && p.id === userId)
     || allProfiles.find(p => memberId && p.member_id === memberId);
   if(identified)return identified;
-  // 存在 member_id 时不能用同名注册用户冒充该成员，以免误合并档案。
-  return !userId && !memberId
-    ? allProfiles.find(p => username && p.username === username) || null
-    : null;
+  // A name is not an identity, including historical orphan records.
+  return null;
 }
 
 function getProfileForItem(item){
@@ -278,7 +276,7 @@ function openArtworkDetail(artwork){
   modal.className = "modal-bg detail-viewer-bg";
 
   const profile = getProfile(artwork.user_id, artwork.username, artwork.member_id);
-  const username = artwork.username || profile?.username || "匿名";
+  const username = profile?.username || artwork.username || "匿名";
   const profileUserId = profile?.id || artwork.user_id || "";
   const cover = getArtworkCover(artwork);
   const sourceCheckin = allCheckins.find(x => x.id === cover?.checkin_id);
@@ -379,7 +377,7 @@ function openDetail(item){
 
   const imgs = item.checkin_images || [];
   const profile = getProfile(item.user_id, item.username, item.member_id);
-  const username = item.username || profile?.username || "匿名";
+  const username = profile?.username || item.username || "匿名";
   const profileUserId = profile?.id || item.user_id || "";
   const user = window.__user;
   const isOwner = user && user.id === item.user_id;

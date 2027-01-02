@@ -6,6 +6,7 @@ import { openProfileCheckinDetail } from "./detail_modal.js";
 let profileArchiveMode = "gallery";
 let styleInjected = false;
 let observerStarted = false;
+const renderedArchiveHtml=new WeakMap();
 
 startProfileModeEnhancer();
 
@@ -97,12 +98,12 @@ function renderArchiveMode(card){
     btn.classList.toggle("on", btn.dataset.profileArchiveMode === profileArchiveMode);
   });
 
-  if(profileArchiveMode === "gallery"){
-    gallerySection.innerHTML = gallerySection.dataset.galleryHtml || gallerySection.innerHTML;
-    return;
+  const html=profileArchiveMode==="gallery"?(gallerySection.dataset.galleryHtml||gallerySection.innerHTML):renderCheckinArchive(card);
+  // Avoid re-rendering identical markup in the MutationObserver callback.
+  if(renderedArchiveHtml.get(gallerySection)!==html){
+    renderedArchiveHtml.set(gallerySection,html);
+    gallerySection.innerHTML=html;
   }
-
-  gallerySection.innerHTML = renderCheckinArchive(card);
 }
 
 function renderCheckinArchive(card){
@@ -158,29 +159,12 @@ function getVisibleCheckins(card){
 }
 
 function getProfileTarget(card){
-  if(state.view === "me" && !card.closest("#readonly-profile-modal")){
-    return state.profile || null;
-  }
-
-  if(state.view === "user" && state.viewUserId && !card.closest("#readonly-profile-modal")){
-    return (state.profiles || []).find(p => p.id === state.viewUserId) || null;
-  }
-
-  const modal = card.closest("#readonly-profile-modal");
-  if(modal){
-    const name = modal.querySelector(".profile-greeting")?.textContent?.trim();
-    if(name){
-      return (state.profiles || []).find(p => p.username === name) || null;
-    }
-  }
-
-  const greeting = card.closest("#app")?.querySelector(".profile-greeting")?.textContent || "";
-  const normalized = greeting.replace(/^你好，/, "").replace(/！$/, "").trim();
-  if(normalized){
-    return (state.profiles || []).find(p => p.username === normalized) || null;
-  }
-
-  return state.profile || null;
+  const id=card.dataset.profileId,memberId=card.dataset.memberId;
+  // Names are mutable display values, never use them to locate another account.
+  if(id?.startsWith("virtual-member:"))return {id,member_id:memberId};
+  if(id===state.user?.id)return state.profile||null;
+  if(id)return (state.profiles||[]).find(p=>p.id===id)||null;
+  return null;
 }
 
 function getProfileCheckins(profile){

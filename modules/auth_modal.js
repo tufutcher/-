@@ -48,8 +48,8 @@ function createAuthModal(){
         <div class="auth-tab" data-mode="register">注册</div>
       </div>
 
-      <input type="text" id="auth-username" placeholder="昵称" />
-      <input type="password" id="auth-password" placeholder="密码" />
+      <input type="text" id="auth-username" placeholder="用户名" autocomplete="username" />
+      <input type="password" id="auth-password" placeholder="密码" autocomplete="current-password" />
       <input type="text" id="auth-invite" placeholder="邀请码" style="display:none;" />
 
       <div id="auth-error" class="auth-error"></div>
@@ -82,6 +82,7 @@ function setMode(mode, els){
   });
 
   els.invite.style.display = isRegister ? "block" : "none";
+  els.password.autocomplete=isRegister?"new-password":"current-password";
   els.submitBtn.textContent = MODE_LABEL[mode];
   els.error.textContent = "";
 }
@@ -121,7 +122,7 @@ async function submitAuth({ sb, mode, els, modal, onSuccess }){
 }
 
 function validateAuth(mode, username, password, invite){
-  if(!username || !password) return "请填写昵称和密码";
+  if(!username || !password) return "请填写用户名和密码";
   if(mode === "register" && !invite) return "注册需要填写邀请码";
   return "";
 }

@@ -74,7 +74,7 @@ function openArtworkDetailModal(artwork){
 
       <div class="detail-viewer-head artwork-detail-head">
         <div>
-          <div class="detail-author">${escapeHtml(artwork.username || "匿名")}</div>
+          <div class="detail-author">${escapeHtml((state.profiles||[]).find(p=>p.id===artwork.user_id||(artwork.member_id&&p.member_id===artwork.member_id))?.username || artwork.username || "匿名")}</div>
           <div class="detail-date">最新进度：${formatDate(artwork.created_at)}</div>
         </div>
         <div class="artwork-progress-total">${progresses.length || 1} 个进度</div>

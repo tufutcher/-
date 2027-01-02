@@ -115,9 +115,9 @@ export function openProfileCheckinDetail(item, readonly = false){
   modal.className = "modal-bg detail-viewer-bg";
 
   const imgs = item.checkin_images || [];
-  const profile = state.profiles.find(p => p.id === item.user_id);
+  const profile = state.profiles.find(p => item.user_id&&p.id===item.user_id)||state.profiles.find(p=>item.member_id&&p.member_id===item.member_id);
   const avatarUrl = profile?.avatar_url;
-  const username = item.username || profile?.username || "匿名";
+  const username = profile?.username || item.username || "匿名";
   const avatarLetter = username.trim().slice(0, 1) || "匿";
 
   const isProxy = item.source === "weekly_report";
@@ -125,7 +125,7 @@ export function openProfileCheckinDetail(item, readonly = false){
 
   const authorAvatarHtml = avatarUrl
     ? '<img class="detail-avatar" src="' + avatarUrl + '">'
-    : '<div class="detail-avatar detail-avatar-fallback">' + avatarLetter + '</div>';
+    : '<div class="detail-avatar detail-avatar-fallback">' + safeNote(avatarLetter) + '</div>';
 
   const imagesHtml = imgs.length
     ? imgs.map(img => {
@@ -166,7 +166,7 @@ export function openProfileCheckinDetail(item, readonly = false){
         '<button class="detail-author-card" data-profile-user-id="' + (item.user_id || "") + '" type="button">' +
           authorAvatarHtml +
           '<div>' +
-            '<div class="detail-author">' + username + '</div>' +
+            '<div class="detail-author">' + safeNote(username) + '</div>' +
             '<div class="detail-date">' + fmtDate(item.created_at) + '</div>' +
           '</div>' +
         '</button>' +

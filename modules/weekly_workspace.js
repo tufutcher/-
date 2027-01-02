@@ -47,7 +47,9 @@ export async function openDailyWorkspace(host,start,end,mode="week"){
   addRoster();
   const period=()=>dateRange(report.start_date,report.end_date);
   const getItems=()=>report.weekly_report_items;
-  const filtered=()=>sortMembers(getItems().filter(item=>String(item.display_name||"").toLowerCase().includes(query.toLowerCase())));
+  const accountName=item=>(window.state?.profiles||[]).filter(p=>p.member_id===item.member_id).map(p=>p.username).filter(n=>n!==item.display_name).join(" / ");
+  const aliasMarkup=item=>accountName(item)?'<small class="identity-alias">'+esc(accountName(item))+'</small>':'';
+  const filtered=()=>sortMembers(getItems().filter(item=>(String(item.display_name||"")+" "+accountName(item)).toLowerCase().includes(query.toLowerCase())));
   const byKey=key=>getItems().find(i=>itemKey(i)===key);
   const stateData=()=>({report,version,baseRows,pending});
   function persist(){dirty=true;const ok=writeDailyDraft(userId,start,end,stateData());status(ok?(pending?"本机草稿已保存 · 待确认提交":"本机草稿已保存"):"浏览器存储不可用，请立即导出草稿",!ok);return ok}
@@ -78,12 +80,12 @@ export async function openDailyWorkspace(host,start,end,mode="week"){
     if(importButton)importButton.textContent="合并网站打卡 ("+(snapshot.website_days||[]).filter(d=>getItems().some(i=>i.member_id===d.member_id&&!hasActivity(i,d.day,"draw"))).length+")";
     host.querySelector("[data-totals]").textContent=rows.length+" 人 · 打卡 "+totals.draw+" · 反思 "+totals.reflect+" · 挑战 "+totals.challenge+" · "+totals.xp+" XP";
     if(view==="table"){
-      root.innerHTML='<div class="dc-grid-scroll"><table class="dc-grid"><thead><tr><th class="dc-sticky">成员</th>'+days.map(d=>'<th><span>'+shortDay(d)+'</span><small>周'+weekDay(d)+'</small></th>').join("")+'<th>打卡 / 反思 / 挑战</th><th>XP</th></tr></thead><tbody>'+rows.map(item=>{const s=summary(item);return '<tr class="'+(s.draw||s.reflect||s.challenge?'':'dc-inactive')+'" data-initial="'+memberInitial(item.display_name)+'"><th class="dc-sticky"><button class="dc-member-link" data-person="'+esc(itemKey(item))+'"><small class="dc-initial">'+memberInitial(item.display_name)+'</small>'+esc(item.display_name)+'</button></th>'+days.map(d=>'<td>'+dateCell(item,d)+'</td>').join("")+'<td class="dc-count">'+s.draw+' / '+s.reflect+' / '+s.challenge+'</td><td class="dc-xp-total">'+s.xp+'</td></tr>'}).join("")+'</tbody></table></div>';
+      root.innerHTML='<div class="dc-grid-scroll"><table class="dc-grid"><thead><tr><th class="dc-sticky">成员</th>'+days.map(d=>'<th><span>'+shortDay(d)+'</span><small>周'+weekDay(d)+'</small></th>').join("")+'<th>打卡 / 反思 / 挑战</th><th>XP</th></tr></thead><tbody>'+rows.map(item=>{const s=summary(item);return '<tr class="'+(s.draw||s.reflect||s.challenge?'':'dc-inactive')+'" data-initial="'+memberInitial(item.display_name)+'"><th class="dc-sticky"><button class="dc-member-link" data-person="'+esc(itemKey(item))+'"><small class="dc-initial">'+memberInitial(item.display_name)+'</small>'+esc(item.display_name)+aliasMarkup(item)+'</button></th>'+days.map(d=>'<td>'+dateCell(item,d)+'</td>').join("")+'<td class="dc-count">'+s.draw+' / '+s.reflect+' / '+s.challenge+'</td><td class="dc-xp-total">'+s.xp+'</td></tr>'}).join("")+'</tbody></table></div>';
       const box=root.querySelector(".dc-grid-scroll");box.scrollLeft=scrollLeft;box.scrollTop=scrollTop;
     }else{
       if(!rows.some(i=>itemKey(i)===selected))selected=rows[0]?itemKey(rows[0]):"";
       const item=byKey(selected),s=item?summary(item):null;
-      root.innerHTML='<div class="dc-person-head '+(s&&!s.draw&&!s.reflect&&!s.challenge?'dc-person-inactive':'')+'"><label>成员 <select data-person-select>'+rows.map(i=>'<option value="'+esc(itemKey(i))+'" '+(itemKey(i)===selected?'selected':'')+'>'+esc(i.display_name)+'</option>').join("")+'</select></label>'+(s?'<strong>'+s.xp+' XP · '+s.draw+' 打卡 / '+s.reflect+' 反思 / '+s.challenge+' 挑战</strong>':'')+'</div><div class="dc-person-days">'+(item?days.map(d=>dateCell(item,d)).join(""):"暂无成员")+'</div>';
+      root.innerHTML='<div class="dc-person-head '+(s&&!s.draw&&!s.reflect&&!s.challenge?'dc-person-inactive':'')+'"><label>成员 <select data-person-select>'+rows.map(i=>'<option value="'+esc(itemKey(i))+'" '+(itemKey(i)===selected?'selected':'')+'>'+esc(i.display_name+(accountName(i)?' · '+accountName(i):''))+'</option>').join("")+'</select></label>'+(s?'<strong>'+s.xp+' XP · '+s.draw+' 打卡 / '+s.reflect+' 反思 / '+s.challenge+' 挑战</strong>':'')+'</div><div class="dc-person-days">'+(item?days.map(d=>dateCell(item,d)).join(""):"暂无成员")+'</div>';
     }
     if(!days.length)root.innerHTML='<p class="dc-empty">日期范围无效或超过366天。</p>';
     host.querySelector("[data-undo]").disabled=!undo.length||!canEdit();

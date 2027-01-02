@@ -1,3 +1,4 @@
+import {mountOwnerIdentity,mountIdentityHistory} from "./identity.js";
 import {isDrawclubAdmin,isDrawclubOwner,requireOwnerPassword} from "../api/admin_security.js";
 import {exportAllProfilesCSV,exportAllProfilesJSON,openAdminCheckinManager,openAdminPurgeUserModal} from "./admin.js";
 import {openDailyWorkspace} from "./weekly_workspace.js";
@@ -94,8 +95,8 @@ export function openAdminWorkspace(state=window.state){
 }
 
 async function membersPage(host){
-  host.innerHTML='<div class="dc-pagehead"><div><h2>成员管理</h2><p>修改入群日期或查询成员记录。</p></div><div class="dc-toolbar"><button data-new-member>＋ 新成员</button><button data-refresh>刷新</button></div></div><input type="search" data-search placeholder="搜索成员"><div data-members class="dc-list">读取中…</div>';
-  const box=host.querySelector("[data-members]");let source,query="";
+  host.innerHTML='<div class="dc-pagehead"><div><h2>成员管理</h2><p>修改入群日期、管理账号与打卡 Member 的身份关联。</p></div><div class="dc-toolbar"><button data-new-member>＋ 新成员</button><button data-refresh>刷新</button>'+(isDrawclubOwner()?'<button data-identity-history>身份操作历史</button>':'')+'</div></div><input type="search" data-search placeholder="搜索成员或用户名"><div data-identity-panel hidden></div><div data-members class="dc-list">读取中…</div>';
+  const box=host.querySelector("[data-members]"),identityHost=host.querySelector("[data-identity-panel]");let source,query="";
   async function load(){
     box.textContent="读取成员名册…";
     try{
@@ -111,13 +112,18 @@ async function membersPage(host){
   }
   function render(){
     if(!source||!host.isConnected)return;
-    const rows=buildAnnualRoster(source).filter(r=>r.targetId&&r.name.toLowerCase().includes(query.toLowerCase()));
+    const rows=buildAnnualRoster(source).filter(r=>r.targetId&&(r.name.toLowerCase().includes(query.toLowerCase())||source.profiles.some(p=>(p.id===r.targetId||p.member_id===r.targetId)&&p.username.toLowerCase().includes(query.toLowerCase()))));
     box.innerHTML=rows.map(r=>{
-      const account=source.profiles.find(p=>p.id===r.targetId||p.member_id===r.targetId);
-      return '<div class="dc-member-row"><div><strong>'+esc(r.name)+'</strong><small>'+(account?"已注册 · "+esc(account.admin_role||"member"):"名册成员")+'</small></div><label>入群日期 <input type="date" max="'+annualDay(new Date())+'" data-date-for="'+esc(r.key)+'" value="'+esc(r.joinDate)+'"></label><button data-join="'+esc(r.key)+'">保存日期</button>'+(isDrawclubOwner()&&account&&!account.is_admin?'<button class="dc-danger" data-purge="'+esc(account.id)+'">清理记录</button>':'')+'</div>'
+      const accounts=source.profiles.filter(p=>r.targetType==="profile"?p.id===r.targetId:p.member_id===r.targetId),account=accounts[0];
+      return '<div class="dc-member-row"><div><strong>'+esc(r.name)+'</strong><small>'+(account?(r.targetType==="profile"?"待关联":"已注册")+" · "+accounts.map(p=>esc(p.username)+" ("+esc(p.admin_role||"member")+")").join(" / "):"名册成员")+'</small></div><label>入群日期 <input type="date" max="'+annualDay(new Date())+'" data-date-for="'+esc(r.key)+'" value="'+esc(r.joinDate)+'"></label><button data-join="'+esc(r.key)+'">保存日期</button>'+(isDrawclubOwner()?accounts.map(p=>'<button data-identity-user="'+esc(p.id)+'">身份管理'+(accounts.length>1?' · '+esc(p.username):'')+'</button>').join(''):'')+(isDrawclubOwner()&&account&&!account.is_admin?'<button class="dc-danger" data-purge="'+esc(account.id)+'">清理记录</button>':'')+'</div>'
     }).join("")||'<p class="dc-empty">没有匹配成员</p>';
     box.onclick=async e=>{
-      const join=e.target.closest("[data-join]"),purge=e.target.closest("[data-purge]");
+      const join=e.target.closest("[data-join]"),purge=e.target.closest("[data-purge]"),identity=e.target.closest("[data-identity-user]");
+      if(identity){
+        const p=source.profiles.find(p=>p.id===identity.dataset.identityUser);
+        if(p)mountOwnerIdentity(identityHost,p,source,async()=>{identityHost.hidden=true;identityHost.replaceChildren();await load()});
+        return;
+      }
       if(join){
         const r=rows.find(x=>x.key===join.dataset.join),input=[...box.querySelectorAll("[data-date-for]")].find(x=>x.dataset.dateFor===r.key);
         if(!input)return;
@@ -142,6 +148,7 @@ async function membersPage(host){
     e.target.disabled=true;try{const member=await findOrCreateMember(window.__sb,name.trim());if(!member)throw new Error("无法新增成员");msg("成员已在名册中","success");await load()}catch(error){msg(error.message)}finally{e.target.disabled=false}
   };
   host.querySelector("[data-refresh]").onclick=load;
+  host.querySelector("[data-identity-history]")?.addEventListener("click",()=>mountIdentityHistory(identityHost));
   host.querySelector("[data-search]").oninput=e=>{query=e.target.value;render()};
   await load();
 }
