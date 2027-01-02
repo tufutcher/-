@@ -326,7 +326,9 @@ end;
 $$;
 
 create policy "users delete own checkins" on public.checkins
-for delete to authenticated using (user_id = auth.uid());
+for delete to authenticated using (
+  user_id = auth.uid() and public.drawclub_current_role() <> 'owner'
+);
 create policy "members delete own unclaimed weekly proxies" on public.checkins
 for delete to authenticated using (
   source = 'weekly_report' and user_id is null and claimed_at is null
@@ -347,7 +349,9 @@ for insert to authenticated with check (
 );
 
 create policy "users delete own images" on public.checkin_images
-for delete to authenticated using (user_id = auth.uid());
+for delete to authenticated using (
+  user_id = auth.uid() and public.drawclub_current_role() <> 'owner'
+);
 
 -- Rebuild report-table policies as public-read, admin-edit and owner-delete.
 do $$
