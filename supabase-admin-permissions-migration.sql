@@ -5,6 +5,19 @@
 
 begin;
 
+do $
+begin
+  if to_regclass('public.members') is null
+    or to_regclass('public.weekly_reports') is null
+    or to_regclass('public.weekly_report_items') is null then
+    raise exception 'Run the existing weekly-report/member migrations before this administrator-permissions migration';
+  end if;
+  if to_regclass('public.annual_recap_art') is null then
+    raise exception 'Run supabase-annual-cloud-art-migration.sql before this administrator-permissions migration';
+  end if;
+end;
+$;
+
 alter table public.profiles add column if not exists admin_role text;
 
 do $$
