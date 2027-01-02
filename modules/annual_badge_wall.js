@@ -151,11 +151,11 @@ async function exportShowcasePng(markup,filename){
     const url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
   }finally{if(canvas){canvas.width=0;canvas.height=0;}stage.remove();}
 }
-export function openAnnualBadgeWall(rows,year,{unsaved=false}={}){
+export function openAnnualBadgeWall(rows,year,{unsaved=false,mount=null}={}){
   document.getElementById("annual-badge-wall")?.remove();
   const data=buildBadgeWall(rows,year);
-  const modal=document.createElement("div");
-  modal.id="annual-badge-wall";modal.className="ar-overlay ar-wall-overlay";
+  const modal=document.createElement(mount?"section":"div");
+  modal.id="annual-badge-wall";modal.className=mount?"ar-embedded-wall":"ar-overlay ar-wall-overlay";
   modal.innerHTML='<div class="ar-dialog ar-wall-dialog ar-show-dialog">'+
     '<div class="ar-toolbar ar-show-toolbar"><div><h2>'+year+' 年度成就展柜</h2><p class="ar-wall-subtitle">查看分类、等级与拥有者，或导出跨年分享图。</p></div>'+
     '<div class="ar-tools"><button id="ar-show-share" type="button">分享模式</button><button id="ar-show-export" class="ar-primary" type="button">导出 PNG</button><button type="button" id="ar-wall-close">关闭</button></div></div>'+
@@ -170,11 +170,11 @@ export function openAnnualBadgeWall(rows,year,{unsaved=false}={}){
     '<div id="ar-show-status" class="ar-status" role="status" hidden></div>'+
     '<div id="ar-wall-list" class="ar-wall-list"></div></div>'+
     '<div class="ar-show-share-actions ar-tools" hidden><button id="ar-share-exit" type="button">退出分享模式</button><button id="ar-share-export" type="button">导出 PNG</button></div>';
-  document.body.appendChild(modal);
+  (mount||document.body).appendChild(modal);
   const $=id=>modal.querySelector("#"+id),list=$("ar-wall-list");
   let group="",mode="show",detail=null,sharing=false,exporting=false;
   const close=()=>{if(!exporting)modal.remove();};
-  $("ar-wall-close").onclick=close;modal.onclick=e=>{if(e.target===modal&&!sharing)close();};
+  $("ar-wall-close").onclick=close;if(mount)$("ar-wall-close").textContent="返回工作台";else modal.onclick=e=>{if(e.target===modal&&!sharing)close();};
   function options(){return {group,status:$("ar-wall-status").value,query:$("ar-wall-search").value,sort:$("ar-wall-sort").value,owners:$("ar-show-owners").checked,unsaved};}
   function currentMarkup(){return detail?badgeDetailMarkup(data,detail,year,options()):showcaseMarkup(data,year,options());}
   function setGroup(g){if(g&&!Object.hasOwn(badgeGroups,g))return;group=g;detail=null;render();}
