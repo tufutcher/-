@@ -20,6 +20,10 @@ $$;
 
 alter table public.profiles add column if not exists admin_role text;
 
+-- The previous annual-art migration installed this trigger; remove it before
+-- promoting 屠夫 so its legacy is_admin guard cannot block the Owner migration.
+drop trigger if exists guard_drawclub_admin_flag on public.profiles;
+
 do $$
 declare
   owner_id uuid;
@@ -67,7 +71,6 @@ begin
 end;
 $$;
 
-drop trigger if exists guard_drawclub_admin_flag on public.profiles;
 drop trigger if exists guard_drawclub_admin_role on public.profiles;
 create trigger guard_drawclub_admin_role
 before insert or update of is_admin, admin_role on public.profiles
