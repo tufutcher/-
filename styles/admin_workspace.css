@@ -93,3 +93,11 @@
 .dc-initial{margin-right:6px;font-size:10px;color:#8d9ea5}
 .dc-person-inactive{background:#edf0f1;color:#74838a;padding:9px;border-radius:8px}
 .dc-workspace .dc-content:focus{outline:none}
+
+
+/* Inline annual modules: retain their existing inner layouts without modal backdrops. */
+.dc-workspace .ar-embedded-manager,.dc-workspace .ar-embedded-wall{position:relative;inset:auto;z-index:auto;display:block;width:100%;height:auto;min-height:0;overflow:visible;background:transparent;padding:0;margin:0;color:inherit}
+.dc-workspace .ar-embedded-manager>.ar-dialog,.dc-workspace .ar-embedded-wall>.ar-dialog{width:100%;max-width:none;max-height:none;height:auto;overflow:visible;margin:0;border:1px solid var(--ar-line,#dce5e8);box-shadow:none;border-radius:12px}
+.dc-workspace .ar-embedded-wall>.ar-show-share-actions{position:sticky;bottom:10px;z-index:3}
+.dc-workspace .ar-embedded-manager .ar-table-wrap{max-height:65vh}
+.dc-workspace .ar-embedded-manager .ar-toolbar #ar-manager-close{display:inline-flex}
