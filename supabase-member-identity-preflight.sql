@@ -417,8 +417,17 @@ do $$
 declare a uuid:=current_setting('drawclub.test.a')::uuid; src uuid:=current_setting('drawclub.test.src')::uuid;
   n text:=current_setting('drawclub.test.newname'); oldn text:=current_setting('drawclub.test.oldname'); cid uuid;
 begin
-  if public.drawclub_rename_self(oldn,n)<>n or public.drawclub_resolve_login(n) is distinct from (replace(a::text,'-','')||'@drawclub.app')
-    or public.drawclub_resolve_login(oldn) is not null then raise exception 'FAIL: renamed login'; end if;
+  -- Rename is VOLATILE; the login directory is STABLE. Separate statements so
+  -- the directory observes the completed write, just as a subsequent login RPC does.
+  if public.drawclub_rename_self(oldn,n) is distinct from n then
+    raise exception 'FAIL: rename RPC returned wrong username';
+  end if;
+  if public.drawclub_resolve_login(n) is distinct from (replace(a::text,'-','')||'@drawclub.app') then
+    raise exception 'FAIL: new username did not resolve to the original synthetic account';
+  end if;
+  if public.drawclub_resolve_login(oldn) is not null then
+    raise exception 'FAIL: old username still resolves after rename';
+  end if;
   if not exists(select 1 from public.profiles where id=a and username=n and member_id=src) then raise exception 'FAIL: self rename affected binding'; end if;
   -- A forged member_id on one's own check-in is normalized to the real account binding.
   insert into public.checkins(user_id,member_id,username,note,created_at)
