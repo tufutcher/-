@@ -67,7 +67,7 @@ export function openAdminWorkspace(state=window.state){
       host.querySelector("[data-json]").onclick=()=>exportAllProfilesJSON(window.state||state);return;
     }
     const t=allowed.find(x=>x.key===key);
-    host.innerHTML='<div class="dc-pagehead"><div><h2>'+t.label+'</h2><p>'+t.desc+'</p></div><button data-open class="dc-primary">打开</button></div><p class="dc-help">关闭工具后返回此工作台。</p>';
+    host.innerHTML='<div class="dc-pagehead"><div><h2>'+t.label+'</h2><p>'+t.desc+'</p></div></div><div class="dc-module-mount"></div>';
     const open=async()=>{
       try{
         if(key==="checkins")openAdminCheckinManager(window.state||state);
@@ -87,8 +87,8 @@ export function openAdminWorkspace(state=window.state){
     if(key==="achievements"){
       const y=Number(annualDay(new Date()).slice(0,4));host.querySelector(".dc-pagehead").insertAdjacentHTML("beforeend",'<label>年份 <input type="number" data-year min="2026" max="'+y+'" value="'+y+'"></label>');
     }
-    host.querySelector("[data-open]").onclick=open;
-    if(key!=="achievements")await open();
+    if(key==="achievements"||key==="annual"){await open();return;}
+    await open();
   }
   home(main.querySelector(".dc-content"));
 }
