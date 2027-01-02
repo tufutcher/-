@@ -449,7 +449,11 @@ begin
 end;
 $$;
 
--- Admin uploads are retained when a record is removed so its recycle-bin snapshot can be restored.
+-- Remove legacy permissive Storage policies confirmed in the live project.
+-- PostgreSQL permissive policies are OR-combined; leaving either admin policy
+-- would bypass the Owner-only protection.
+drop policy if exists "admins can delete avatar objects" on storage.objects;
+drop policy if exists "admins can delete art objects" on storage.objects;
 drop policy if exists "annual art admin object delete" on storage.objects;
 drop policy if exists "annual art owner object delete" on storage.objects;
 create policy "annual art owner object delete" on storage.objects
@@ -459,11 +463,23 @@ for delete to authenticated using (
   and not exists (
     select 1 from public.annual_recap_art a where a.object_path = name
   )
+  and not exists (
+    select 1 from public.admin_recycle_bin r
+    where r.table_name = 'annual_recap_art'
+      and r.row_data ->> 'object_path' = name
+      and r.expires_at > now()
+  )
 );
 
+-- Owner moderation keeps original Storage objects for restoration. Non-owner
+-- accounts retain their own-file deletion rights as ordinary members.
 drop policy if exists "drawclub owner delete art files" on storage.objects;
-create policy "drawclub owner delete art files" on storage.objects
-for delete to authenticated using (bucket_id = 'art' and public.drawclub_owner_recent());
+drop policy if exists "users delete own art files" on storage.objects;
+create policy "users delete own art files" on storage.objects
+for delete to authenticated using (
+  bucket_id = 'art' and owner = auth.uid()
+  and public.drawclub_current_role() <> 'owner'
+);
 
 create or replace function public.admin_delete_checkin_db(target_checkin_id uuid)
 returns boolean language plpgsql security definer set search_path = '' as $$
