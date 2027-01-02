@@ -359,7 +359,7 @@ export function openAdminCheckinManager(state){
 
         const ok = await window.showConfirm?.({
           title: "删除这次打卡？",
-          message: `将删除 ${item?.username || "匿名"} 的这次打卡和所有图片。这个动作不能撤回。`,
+          message: `将删除 ${item?.username || "匿名"} 的这次打卡和所有图片。删除的数据会移入回收站，30天内可以恢复。`,
           confirmText: "删除",
           cancelText: "取消",
           danger: true
@@ -393,7 +393,7 @@ export function openAdminCheckinManager(state){
           window.setState({ checkins: freshCheckins });
         }
 
-        window.showToast?.("这次打卡已经删除。", "已删除", "success");
+        window.showToast?.("这次打卡已移入回收站，30天内可以恢复。", "已删除", "success");
       };
     });
   }
@@ -608,7 +608,7 @@ export function openAdminPurgeUserModal(state){
     modal.remove();
 
     window.showToast?.(
-      "网站内数据已清理。现在可以去 Supabase Authentication 删除这个用户账号。",
+      "网站内数据已移入回收站，30天内可以恢复。Supabase Authentication 登录账号未删除。",
       "清理完成",
       "success"
     );

@@ -167,7 +167,7 @@ function bindWeeklyListEvents(){
 
         const ok = await window.showConfirm?.({
           title: "删除报告？",
-          message: "删除这一份报告。",
+          message: "这份周报及其成员记录将移入回收站，30天内可以恢复。",
           confirmText: "删除",
           cancelText: "取消"
         });
@@ -183,7 +183,7 @@ function bindWeeklyListEvents(){
 
         if(success){
           window.showToast?.(
-            "报告已删除",
+            "报告已移入回收站，可在30天内恢复",
             "完成",
             "success"
           );

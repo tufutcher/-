@@ -451,10 +451,10 @@ export async function openAnnualRecapManager(initialYear=defaultYear()){
     try{
       status("正在核对「"+member.name+"」的全部关联记录…");
       const plan=await previewAnnualMemberPurge(window.__sb,member.key);
-      const message="将永久清理「"+member.name+"」的所有年份网站记录：\n\n"+
+      const message="将把「"+member.name+"」的所有年份网站记录移入回收站：\n\n"+
         "成员档案 "+plan.members.length+" 条、个人资料 "+plan.profiles.length+" 条\n"+
         "打卡 "+plan.checkins.length+" 条、周报成员记录 "+plan.items.length+" 条、作品图片 "+plan.images.length+" 张。\n\n"+
-        "相关经验值和徽章将重新计算；不会删除整份周报或 Supabase Authentication 登录账号。此操作不可撤销。";
+        "相关经验值和徽章将重新计算；不会删除整份周报或 Supabase Authentication 登录账号。数据可在 30 天内恢复。";
       // Native confirmation is above the annual overlay and cannot be obscured.
       if(!window.confirm(message)){showReady();return;}
       const typed=window.prompt("为防止误删，请输入完整成员昵称以确认清理：");

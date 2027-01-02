@@ -296,7 +296,7 @@ begin
       execute format('alter table public.%I enable row level security', tbl);
       for pol in
         select policyname from pg_policies
-        where schemaname = 'public' and tablename = tbl and cmd in ('DELETE','ALL')
+        where schemaname = 'public' and tablename = tbl
       loop
         execute format('drop policy %I on public.%I', pol.policyname, tbl);
       end loop;
@@ -313,10 +313,11 @@ begin
     drop policy if exists "drawclub members update" on public.members;
     drop policy if exists "drawclub members owner delete" on public.members;
     create policy "drawclub members public read" on public.members for select to anon, authenticated using (true);
-    create policy "drawclub members insert" on public.members for insert to anon, authenticated with check (true);
+    create policy "drawclub members insert" on public.members for insert to authenticated with check (true);
     create policy "drawclub members update" on public.members for update to authenticated using (public.drawclub_is_admin()) with check (public.drawclub_is_admin());
     create policy "drawclub members owner delete" on public.members for delete to authenticated using (public.drawclub_owner_recent());
-    grant select, insert, update, delete on public.members to anon, authenticated;
+    grant select on public.members to anon, authenticated;
+    grant insert, update, delete on public.members to authenticated;
   end if;
 
   if to_regclass('public.weekly_reports') is not null then

@@ -42,16 +42,21 @@ async function loadProfile(userId){
 }
 
 async function loadProfiles(){
-  const { data, error } = await sb
+  let result = await sb
     .from("profiles")
     .select("id, username, avatar_url, member_id, is_admin, admin_role");
 
-  if(error){
-    console.error("loadProfiles error:", error);
+  // Keep the existing app usable during a staged deployment before the role migration runs.
+  if(result.error && /admin_role|column|schema cache/i.test(result.error.message || "")){
+    result = await sb.from("profiles").select("id, username, avatar_url, member_id, is_admin");
+  }
+
+  if(result.error){
+    console.error("loadProfiles error:", result.error);
     return [];
   }
 
-  return data || [];
+  return result.data || [];
 }
 
 async function loadProfileData(profile){
