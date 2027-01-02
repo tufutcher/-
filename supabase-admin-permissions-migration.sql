@@ -107,9 +107,9 @@ returns boolean language sql stable security definer set search_path = '' as $$
           nullif(current_setting('request.jwt.claims', true), '')::jsonb -> 'amr',
           '[]'::jsonb
         )
-      ) as auth_method
-      where auth_method ->> 'method' = 'password'
-        and coalesce(nullif(auth_method ->> 'timestamp', '')::bigint, 0)
+      ) as auth_method(value)
+      where auth_method.value ->> 'method' = 'password'
+        and coalesce(nullif(auth_method.value ->> 'timestamp', '')::bigint, 0)
           >= floor(extract(epoch from now()))::bigint - 300
     );
 $$;
