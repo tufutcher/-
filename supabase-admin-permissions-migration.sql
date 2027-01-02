@@ -76,15 +76,36 @@ create trigger guard_drawclub_admin_role
 before insert or update of is_admin, admin_role on public.profiles
 for each row execute function public.guard_drawclub_admin_role();
 
--- Keep a user's member identity immutable through client-side profile updates.
--- Otherwise a member could reassign their own member_id and remove another member's
--- unclaimed weekly proxy check-ins through the self-service DELETE policy.
+-- Protect member identity links: clients may only attach a profile to the
+-- member record matching the username used during registration, and may not
+-- reassign that link later. This prevents proxy ownership from being changed
+-- through the otherwise permissive "update own profile" policy.
 create or replace function public.guard_drawclub_profile_member_id()
 returns trigger language plpgsql set search_path = '' as $$
+declare
+  expected_name text;
 begin
-  if current_user in ('anon','authenticated')
-    and new.member_id is distinct from old.member_id then
-    raise exception 'Member identity is managed by the project; contact an administrator';
+  if current_user in ('anon','authenticated') then
+    if tg_op = 'INSERT' then
+      if new.member_id is not null then
+        expected_name := pg_catalog.lower(
+          pg_catalog.regexp_replace(
+            pg_catalog.btrim(coalesce(new.username,'')),
+            '[[:space:]]+',
+            '',
+            'g'
+          )
+        );
+        if not exists(
+          select 1 from public.members m
+          where m.id = new.member_id and m.normalized_name = expected_name
+        ) then
+          raise exception 'Profile member link must match the registered username';
+        end if;
+      end if;
+    elsif new.member_id is distinct from old.member_id then
+      raise exception 'Member identity is managed by the project; contact an administrator';
+    end if;
   end if;
   return new;
 end;
@@ -92,7 +113,7 @@ $$;
 
 drop trigger if exists guard_drawclub_profile_member_id on public.profiles;
 create trigger guard_drawclub_profile_member_id
-before update of member_id on public.profiles
+before insert or update of member_id on public.profiles
 for each row execute function public.guard_drawclub_profile_member_id();
 
 create or replace function public.guard_drawclub_owner_profile_delete()
